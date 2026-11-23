@@ -168,6 +168,7 @@ document.addEventListener('click', (event) => {
       break;
     case 'sort-start':
       sorting = true;
+      homeQuery = '';
       renderHome();
       break;
     case 'sort-done':
@@ -179,6 +180,18 @@ document.addEventListener('click', (event) => {
       break;
     case 'move-event':
       moveEventOrder(el.dataset.id, Number(el.dataset.dir));
+      break;
+    case 'open-today':
+      openTodaySheet();
+      break;
+    case 'today-close':
+      closeTodaySheet();
+      break;
+    case 'home-mode':
+      setHomeMode(el.dataset.mode);
+      break;
+    case 'search-clear':
+      clearHomeSearch();
       break;
     case 'open-event':
       openDetail(el.dataset.id);
@@ -342,6 +355,7 @@ $$('.layer').forEach((layer) => {
     else if (layer.id === 'catLayer') closeCatModal();
     else if (layer.id === 'syncLayer') closeSyncSheet();
     else if (layer.id === 'remindLayer') closeRemindSheet();
+    else if (layer.id === 'todayLayer') closeTodaySheet();
     else if (layer.id === 'confirmLayer') resolveConfirm(false);
   });
 });
@@ -379,6 +393,23 @@ $('#fabNew').addEventListener('click', () => {
 $('#todoCompose').addEventListener('submit', (event) => {
   event.preventDefault();
   addTodo();
+});
+
+/* 首页搜索：只重绘结果区，输入框和光标保持不动 */
+document.addEventListener('input', (event) => {
+  if (event.target.id !== 'homeSearch') return;
+  homeQuery = event.target.value;
+  const clear = $('.search-clear');
+  if (clear) clear.hidden = !homeQuery;
+  paintHomeList();
+  updateHomeMeta();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.id === 'homeSearch') {
+    event.preventDefault();
+    event.target.blur();
+  }
 });
 
 $('#notifyTime').addEventListener('change', () => {

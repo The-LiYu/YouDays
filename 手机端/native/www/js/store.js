@@ -149,7 +149,7 @@ function loadState() {
     saved = null;
   }
   if (!saved || !Array.isArray(saved.events) || !Array.isArray(saved.cats)) {
-    return { v: 1, cats: defaultCats(), events: [], birthdays: [], todos: [], collapsed: {}, updatedAt: 0 };
+    return { v: 1, cats: defaultCats(), events: [], birthdays: [], todos: [], collapsed: {}, homeMode: 'cat', updatedAt: 0 };
   }
   return {
     v: 1,
@@ -158,6 +158,7 @@ function loadState() {
     birthdays: sanitizeBirthdays(saved.birthdays),
     todos: sanitizeTodos(saved.todos),
     collapsed: saved.collapsed && typeof saved.collapsed === 'object' ? saved.collapsed : {},
+    homeMode: saved.homeMode === 'time' ? 'time' : 'cat',
     updatedAt: Number(saved.updatedAt) || 0
   };
 }
@@ -188,7 +189,7 @@ function loadNotifyConfig() {
 let notify = loadNotifyConfig();
 
 function demoState() {
-  const s = { v: 1, cats: defaultCats(), events: [], birthdays: [], todos: [], collapsed: {} };
+  const s = { v: 1, cats: defaultCats(), events: [], birthdays: [], todos: [], collapsed: {}, homeMode: 'cat' };
   const catId = (name) => {
     const hit = s.cats.find((c) => c.name === name);
     return hit ? hit.id : null;

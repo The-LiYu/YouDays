@@ -71,6 +71,13 @@ function switchView(next) {
 
 const VIEW_IDS = { home: '#viewHome', birth: '#viewBirth', todo: '#viewTodo', cats: '#viewCats' };
 
+/* 首页的搜索词只存在本次会话，切换页面保留；分类 / 时间视图共用同一个筛选结果 */
+let homeQuery = '';
+
+function homeModeNow() {
+  return state.homeMode === 'time' ? 'time' : 'cat';
+}
+
 /* ---------------------------- 首页渲染 ---------------------------- */
 
 function isCollapsed(key) {
@@ -84,11 +91,37 @@ function catPathOf(ev) {
   return { text: c2 ? `${c1.name} / ${c2.name}` : c1.name, color: c2 ? c2.color : c1.color };
 }
 
+/* 首页筛选：搜索时只保留匹配的日子，分类 / 时间两种视图共用 */
+function matchesHomeQuery(ev, query) {
+  if (!query) return true;
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const when = eventWhen(ev);
+  const hay = [
+    ev.name,
+    ev.note || '',
+    catPathOf(ev).text,
+    ev.date,
+    shortDate(ev.date),
+    shortDate(when),
+    ev.lunar ? `农历${lunarLabelOf(when)}` : ''
+  ]
+    .join(' ')
+    .toLowerCase();
+  return hay.includes(q);
+}
+
+function homeSource() {
+  const query = homeQuery.trim();
+  return query ? state.events.filter((ev) => matchesHomeQuery(ev, query)) : state.events;
+}
+
 function buildGroups() {
+  const source = homeSource();
   const lv1 = state.cats.filter((c) => !c.parent);
   const groups = [];
   lv1.forEach((cat) => {
-    const all = state.events.filter((e) => e.cat1 === cat.id);
+    const all = source.filter((e) => e.cat1 === cat.id);
     if (!all.length) return;
     const own = all.filter((e) => !state.cats.some((c) => c.id === e.cat2 && c.parent === cat.id)).sort(sortEvents);
     const subs = state.cats
@@ -98,7 +131,7 @@ function buildGroups() {
     groups.push({ cat, key: `g:${cat.id}`, own, subs, events: all });
   });
   const validLv1 = new Set(lv1.map((c) => c.id));
-  const uncat = state.events.filter((e) => !validLv1.has(e.cat1)).sort(sortEvents);
+  const uncat = source.filter((e) => !validLv1.has(e.cat1)).sort(sortEvents);
   if (uncat.length) groups.push({ cat: null, key: 'g:uncat', own: uncat, subs: [], events: uncat });
   return groups;
 }
@@ -120,8 +153,15 @@ function heroHTML() {
   const { ev, info } = pick;
   const path = catPathOf(ev);
   const isToday = info.kind === 'today';
-  const eyebrow = isToday ? '就是今天' : info.kind === 'count' ? '下一个日子' : '最近的纪念';
-  const chip = pick.todayCount > 1 ? `今日 ${pick.todayCount}` : ev.repeatYearly ? '每年' : path.text;
+  const multiToday = pick.todayCount > 1;
+  const eyebrow = isToday
+    ? multiToday
+      ? `今天 · ${pick.todayCount} 个日子`
+      : '就是今天'
+    : info.kind === 'count'
+      ? '下一个日子'
+      : '最近的纪念';
+  const chip = ev.repeatYearly ? '每年' : path.text;
   const numHTML = isToday
     ? '<div class="hero-count is-today"><b>今天</b></div>'
     : `<div class="hero-count"><b>${info.days}</b><span>${info.kind === 'count' ? '天后' : '天前'}</span></div>`;
@@ -130,7 +170,8 @@ function heroHTML() {
   const meta = lunarText
     ? `农历${lunarText} · ${shortDate(when)} · ${path.text}`
     : ev.repeatYearly ? `每年 ${shortDate(ev.date)} · ${path.text}` : `${shortDate(ev.date)} · ${path.text}`;
-  return `<div class="hero" role="button" tabindex="0" data-act="open-event" data-id="${ev.id}">
+  const act = multiToday ? 'open-today' : 'open-event';
+  return `<div class="hero" role="button" tabindex="0" data-act="${act}" data-id="${ev.id}">
     <div class="hero-top">
       <span class="hero-eyebrow">${eyebrow}</span>
       <span class="hero-chip">${esc(chip)}</span>
@@ -144,7 +185,7 @@ function heroHTML() {
     </div>
     <div class="hero-foot">
       <span>${fullDateWeek(ev.lunar ? when : ev.date)}${ev.repeatYearly ? ' · 每年重复' : ''}</span>
-      <span class="arrow">查看 ›</span>
+      <span class="arrow">${multiToday ? `查看这 ${pick.todayCount} 个 ›` : '查看 ›'}</span>
     </div>
   </div>`;
 }
@@ -170,9 +211,10 @@ function eventMetaText(ev) {
     : `${fullDate(ev.date)} · 周${WEEK_CN[weekdayOf(ev.date)]}`;
 }
 
-function eventHTML(ev, sortMeta) {
+function eventHTML(ev, sortMeta, extraMeta) {
   const info = infoOf(ev);
   const meta = eventMetaText(ev);
+  const metaText = extraMeta ? `${meta} · ${esc(extraMeta)}` : meta;
   let countHTML;
   if (info.kind === 'today') {
     countHTML = '<div class="event-count today"><span class="n">今天</span></div>';
@@ -183,7 +225,7 @@ function eventHTML(ev, sortMeta) {
   }
   const body = `<div class="event-main">
       <div class="event-name"><span>${esc(ev.name)}</span>${ev.repeatYearly ? '<span class="tag">每年</span>' : ''}${remindsOf(ev).length ? ICONS.bellMini : ''}</div>
-      <div class="event-meta">${meta}</div>
+      <div class="event-meta">${metaText}</div>
     </div>
     ${countHTML}`;
   if (sortMeta) {
@@ -294,7 +336,8 @@ function renderTopbar() {
     sub.textContent = longToday();
     if (state.events.length) {
       const stats = homeStats();
-      actions.innerHTML = `<div class="stat-pill" aria-label="倒数与纪念数量">
+      actions.innerHTML = `<div class="stat-pill" aria-label="今天、倒数与纪念数量">
+        ${stats.today ? `<span><i class="today"></i><b>${stats.today}</b>今天</span>` : ''}
         <span><i class="up"></i><b>${stats.up}</b>倒数</span>
         <span><i class="past"></i><b>${stats.past}</b>纪念</span>
       </div>${bellButton}${syncButton}`;
@@ -317,6 +360,138 @@ function renderTopbar() {
   }
 }
 
+function homeCountText() {
+  if (homeQuery.trim()) return `找到 ${homeSource().length} 个`;
+  return `共 ${state.events.length} 个`;
+}
+
+function homeToolsHTML() {
+  const mode = homeModeNow();
+  return `<div class="home-tools">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.6"/><path d="m14.6 14.6 4.2 4.2"/></svg>
+      <input id="homeSearch" type="search" value="${esc(homeQuery)}" placeholder="搜索名字、备注或分类" autocomplete="off" enterkeyhint="search" aria-label="搜索日子">
+      <button type="button" class="search-clear" data-act="search-clear" aria-label="清除搜索"${homeQuery ? '' : ' hidden'}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
+    <div class="home-modes" role="group" aria-label="浏览方式">
+      <button type="button" class="mode${mode === 'cat' ? ' on' : ''}" data-act="home-mode" data-mode="cat" aria-pressed="${mode === 'cat'}">分类</button>
+      <button type="button" class="mode${mode === 'time' ? ' on' : ''}" data-act="home-mode" data-mode="time" aria-pressed="${mode === 'time'}">时间</button>
+    </div>
+  </div>`;
+}
+
+function homeActionsHTML() {
+  if (sorting) return '<button class="link-btn sort-done" data-act="sort-done">完成</button>';
+  if (homeQuery.trim() || homeModeNow() === 'time') return '';
+  const groups = buildGroups();
+  const anyOpen = groups.some(
+    (g) => !isCollapsed(g.key) || g.subs.some((sub) => !isCollapsed(`s:${sub.cat.id}`))
+  );
+  return `<button class="link-btn" data-act="sort-start">排序</button>
+      <span class="action-sep" aria-hidden="true">·</span>
+      <button class="link-btn" data-act="toggle-all">${anyOpen ? '全部收起' : '全部展开'}</button>`;
+}
+
+function homeGroupsHTML() {
+  const groups = buildGroups();
+  const rootGroups = groups.filter((group) => group.cat);
+  return groups
+    .map((group) => {
+      if (!sorting) return groupHTML(group, null);
+      if (!group.cat) return groupHTML(group, {});
+      const index = rootGroups.indexOf(group);
+      return groupHTML(group, { first: index === 0, last: index === rootGroups.length - 1 });
+    })
+    .join('');
+}
+
+/* 时间视图：按「今天 / 未来 7 天 / 未来 30 天 / 更远 / 已经过去」分桶 */
+function timeHTML() {
+  const items = homeSource().map((ev) => ({ ev, info: infoOf(ev) }));
+  if (!items.length) return emptySearchHTML();
+  const buckets = [
+    { key: 'today', title: '今天', color: 'var(--accent)', items: [] },
+    { key: 'soon', title: '未来 7 天', color: 'var(--accent)', items: [] },
+    { key: 'month', title: '未来 30 天', color: 'var(--gold)', items: [] },
+    { key: 'later', title: '更远', color: 'var(--sage)', items: [] },
+    { key: 'past', title: '已经过去', color: 'var(--muted)', items: [] }
+  ];
+  items.forEach((it) => {
+    const kind = it.info.kind;
+    if (kind === 'today') buckets[0].items.push(it);
+    else if (kind === 'past') buckets[4].items.push(it);
+    else if (it.info.days <= 7) buckets[1].items.push(it);
+    else if (it.info.days <= 30) buckets[2].items.push(it);
+    else buckets[3].items.push(it);
+  });
+  const byDays = (a, b) => a.info.days - b.info.days || a.ev.name.localeCompare(b.ev.name, 'zh-Hans-CN');
+  buckets[0].items.sort((a, b) => sortEvents(a.ev, b.ev));
+  buckets.slice(1).forEach((bucket) => bucket.items.sort(byDays));
+  return buckets
+    .filter((bucket) => bucket.items.length)
+    .map(
+      (bucket) => `<section class="time-group">
+        <div class="time-head"><i style="--c:${bucket.color}"></i><b>${bucket.title}</b><span class="count">${bucket.items.length} 个</span></div>
+        <div class="events">${bucket.items
+          .map((it) => eventHTML(it.ev, null, catPathOf(it.ev).text))
+          .join('')}</div>
+      </section>`
+    )
+    .join('');
+}
+
+function emptySearchHTML() {
+  return `<div class="empty search-empty">
+    <div class="empty-mark">找</div>
+    <h3>没有找到</h3>
+    <p>换个名字、备注或分类试试。</p>
+    <button class="ghost" data-act="search-clear">清除搜索</button>
+  </div>`;
+}
+
+function renderHomeList() {
+  if (sorting) return homeGroupsHTML();
+  if (homeQuery.trim() && !homeSource().length) return emptySearchHTML();
+  if (homeModeNow() === 'time') return timeHTML();
+  return homeGroupsHTML();
+}
+
+/* 只替换结果区：搜索输入、分段切换时保持输入框和滚动位置 */
+function paintHomeList() {
+  const list = $('#homeList');
+  if (list) list.innerHTML = renderHomeList();
+  const hero = $('#homeContent .hero');
+  if (hero) hero.hidden = !!homeQuery.trim();
+}
+
+function updateHomeMeta() {
+  const count = $('#homeCount');
+  if (count) count.textContent = homeCountText();
+  const actions = $('#homeActions');
+  if (actions) actions.innerHTML = homeActionsHTML();
+}
+
+function setHomeMode(mode) {
+  const next = mode === 'time' ? 'time' : 'cat';
+  if (homeModeNow() === next) return;
+  state.homeMode = next;
+  persist({ skipCloud: true, skipNotify: true });
+  document.querySelectorAll('.home-modes .mode').forEach((btn) => {
+    const on = btn.dataset.mode === next;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  paintHomeList();
+  updateHomeMeta();
+}
+
+function clearHomeSearch() {
+  homeQuery = '';
+  renderHome();
+}
+
 function renderHome() {
   const host = $('#homeContent');
   if (!state.events.length) {
@@ -324,29 +499,13 @@ function renderHome() {
     host.innerHTML = emptyHomeHTML();
     return;
   }
-  const groups = buildGroups();
-  const rootGroups = groups.filter((group) => group.cat);
-  const anyOpen = groups.some(
-    (g) => !isCollapsed(g.key) || g.subs.some((sub) => !isCollapsed(`s:${sub.cat.id}`))
-  );
-  const actions = sorting
-    ? '<button class="link-btn sort-done" data-act="sort-done">完成</button>'
-    : `<button class="link-btn" data-act="sort-start">排序</button>
-      <span class="action-sep" aria-hidden="true">·</span>
-      <button class="link-btn" data-act="toggle-all">${anyOpen ? '全部收起' : '全部展开'}</button>`;
-  const groupHTMLs = groups.map((group) => {
-    if (!sorting) return groupHTML(group, null);
-    if (!group.cat) return groupHTML(group, {});
-    const index = rootGroups.indexOf(group);
-    return groupHTML(group, { first: index === 0, last: index === rootGroups.length - 1 });
-  });
-  host.innerHTML = `${sorting ? '' : heroHTML()}
+  host.innerHTML = `${sorting || homeQuery.trim() ? '' : heroHTML()}
     <div class="section-head${sorting ? ' sorting' : ''}">
-      <h2>我的日子<span class="sub">共 ${state.events.length} 个</span></h2>
-      <div class="section-actions">${actions}</div>
+      <h2>我的日子<span class="sub" id="homeCount">${homeCountText()}</span></h2>
+      <div class="section-actions" id="homeActions">${homeActionsHTML()}</div>
     </div>
-    ${sorting ? '<p class="sort-note">点 ↑ ↓ 调整文件夹和日子的顺序，完成后自动保存。</p>' : ''}
-    ${groupHTMLs.join('')}`;
+    ${sorting ? '<p class="sort-note">点 ↑ ↓ 调整文件夹和日子的顺序，完成后自动保存。</p>' : homeToolsHTML()}
+    <div id="homeList">${renderHomeList()}</div>`;
 }
 
 function updateToggleAllLabel() {
@@ -689,6 +848,27 @@ function openDetail(id) {
 function closeDetail() {
   closeLayer($('#detailLayer'));
   currentDetailId = null;
+  blurActive();
+}
+
+/* ---------------------------- 今日清单 ---------------------------- */
+
+function todayEvents() {
+  return state.events.filter((ev) => infoOf(ev).kind === 'today').sort(sortEvents);
+}
+
+function openTodaySheet() {
+  const list = todayEvents();
+  if (!list.length) return;
+  $('#todaySub').textContent = `${longToday()} · ${list.length} 个日子`;
+  $('#todayList').innerHTML = list
+    .map((ev) => eventHTML(ev, null, catPathOf(ev).text))
+    .join('');
+  openLayer($('#todayLayer'));
+}
+
+function closeTodaySheet() {
+  closeLayer($('#todayLayer'));
   blurActive();
 }
 

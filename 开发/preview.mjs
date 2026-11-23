@@ -215,6 +215,61 @@ results.topbarLayout = await evaluate(`(() => {
 })()`);
 await shot('01-home');
 
+// 首页搜索：按分类名过滤
+await evaluate(`(() => {
+  const input = document.querySelector('#homeSearch');
+  input.value = '旅行';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+})()`);
+await sleep(350);
+results.searchCount = await evaluate("document.querySelectorAll('#homeList .event').length");
+results.searchFolders = await evaluate("document.querySelectorAll('#homeList .folder').length");
+results.searchSubs = await evaluate("[...document.querySelectorAll('#homeList .sub-name')].map((el) => el.textContent)");
+results.searchCountText = await evaluate("document.querySelector('#homeCount')?.textContent");
+await shot('01c-home-search');
+await evaluate("document.querySelector('[data-act=\"search-clear\"]').click()");
+await sleep(300);
+results.searchCleared = await evaluate("document.querySelector('#homeSearch').value === '' && document.querySelectorAll('#homeList .event').length === 8");
+
+// 首页时间视图
+await evaluate("document.querySelector('[data-act=\"home-mode\"][data-mode=\"time\"]').click()");
+await sleep(400);
+results.timeGroups = await evaluate("[...document.querySelectorAll('#homeList .time-head')].map((el) => el.textContent.trim())");
+results.timeEvents = await evaluate("document.querySelectorAll('#homeList .event').length");
+results.timeOverflowX = await evaluate("document.documentElement.scrollWidth - innerWidth");
+await shot('20-home-time');
+await evaluate("document.querySelector('[data-act=\"home-mode\"][data-mode=\"cat\"]').click()");
+await sleep(300);
+results.modeBackToCat = await evaluate("!!document.querySelector('#homeList .folder')");
+
+// 今日清单：把两个真实演示日子临时挪到今天，再点顶部卡片
+results.todayInjected = await evaluate(`(() => {
+  const d = todayStr();
+  const picks = state.events.filter((e) => !e.repeatYearly && !e.lunar).slice(0, 2);
+  window.__todayBackup = picks.map((e) => [e.id, e.date]);
+  picks.forEach((e) => { e.date = d; });
+  renderAll();
+  return homeStats().today;
+})()`);
+results.heroTodayText = await evaluate("document.querySelector('.hero')?.textContent.replace(/\\s+/g, ' ').trim()");
+await evaluate("document.querySelector('.hero').click()");
+await sleep(400);
+results.todaySheetOpen = await evaluate("!!document.querySelector('#todayLayer.open')");
+results.todaySheetRows = await evaluate("document.querySelectorAll('#todayList .event').length");
+await shot('21-today-sheet');
+await evaluate("document.querySelector('[data-act=\"today-close\"]').click()");
+await sleep(300);
+results.todaySheetClosed = await evaluate("!document.querySelector('#todayLayer.open')");
+await evaluate(`(() => {
+  (window.__todayBackup || []).forEach(([id, date]) => {
+    const ev = state.events.find((e) => e.id === id);
+    if (ev) ev.date = date;
+  });
+  window.__todayBackup = null;
+  renderAll();
+})()`);
+await sleep(300);
+
 // 首页分类标题旁的「+」新建事件
 results.headAddCount = await evaluate("document.querySelectorAll('.head-add').length");
 results.subHeadAddCount = await evaluate("document.querySelectorAll('.head-add.small').length");
