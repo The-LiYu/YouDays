@@ -72,35 +72,140 @@ function isLeapYear(y) {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
-function nextRepeatDate(ev) {
-  const orig = parseYmd(ev.date);
-  const today = parseYmd(todayStr());
-  let y = Math.max(orig.y, today.y);
+/* ---------------------------- 重复规则 ---------------------------- */
+/* repeat 是唯一的事实来源：
+   once 一次 · yearly 每年 · monthly 每月 · weekly 每周 · interval 每 N 天 ·
+   lunarYearly 每年农历 · lunarMonthly 每月农历。
+   旧数据的 repeatYearly + lunar 会在 normalizeEvent 里换算成对应的值。 */
+const REPEAT_KINDS = ['once', 'yearly', 'monthly', 'weekly', 'interval', 'lunarYearly', 'lunarMonthly'];
+
+function repeatKindOf(ev) {
+  if (!ev) return 'once';
+  if (REPEAT_KINDS.includes(ev.repeat)) return ev.repeat;
+  if (ev.repeatYearly) return ev.lunar ? 'lunarYearly' : 'yearly';
+  return 'once';
+}
+
+function isRepeating(ev) {
+  return repeatKindOf(ev) !== 'once';
+}
+
+function repeatLabel(ev) {
+  const kind = repeatKindOf(ev);
+  if (kind === 'yearly') return '每年';
+  if (kind === 'monthly') return '每月';
+  if (kind === 'weekly') return '每周';
+  if (kind === 'interval') return `每 ${Math.max(1, Number(ev.interval) || 1)} 天`;
+  if (kind === 'lunarYearly') return '每年农历';
+  if (kind === 'lunarMonthly') return '每月农历';
+  return '';
+}
+
+function lunarMonthlyDay(ev) {
+  const day = Number(ev && (ev.lunarDay || (ev.lunar && ev.lunar.d)));
+  return Number.isInteger(day) && day >= 1 && day <= 30 ? day : 0;
+}
+
+function daysInMonth(y, m) {
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/* 从某个农历月开始找第 d 天；按公历逐日检查，跨月跨年都能命中 */
+function nextLunarMonthlyFrom(day, fromIdx) {
+  for (let i = 0; i <= 70; i += 1) {
+    const l = lunarFromDayIndex(fromIdx + i);
+    if (l && l.d === day) return fromIdx + i;
+  }
+  return null;
+}
+
+/* 从某天起的下一次农历月日（闰月缺失的年份按普通月计算） */
+function nextLunarOccurrenceFrom(lunar, fromIdx) {
+  const fy = parseYmd(dayToYmd(fromIdx)).y;
+  for (let ly = fy - 1; ly <= fy + 2 && ly <= LUNAR_END; ly += 1) {
+    const hit = lunarInYear(lunar, ly);
+    if (hit && dayIndex(hit.date) >= fromIdx) return hit;
+  }
+  return null;
+}
+
+function yearlyOnOrAfter(dateStr, fromIdx) {
+  const orig = parseYmd(dateStr);
+  const from = parseYmd(dayToYmd(fromIdx));
+  let y = Math.max(orig.y, from.y);
   let cand = safeDate(y, orig.m, orig.d);
-  for (let i = 0; i < 4 && dayIndex(cand) < dayIndex(todayStr()); i += 1) {
+  for (let i = 0; i < 6 && dayIndex(cand) < fromIdx; i += 1) {
     y += 1;
     cand = safeDate(y, orig.m, orig.d);
   }
-  return cand;
+  return dayIndex(cand);
 }
 
-/* 日子这次显示 / 倒数的那一天：农历按当前年份换算成公历。
+/* 重复日子从 fromIdx（含）起下一次出现在哪一天，返回天序号 */
+function occurrenceOnOrAfter(ev, fromIdx) {
+  const kind = repeatKindOf(ev);
+  const base = dayIndex(ev.date);
+  if (kind === 'once') return base;
+  if (kind === 'yearly') return yearlyOnOrAfter(ev.date, fromIdx);
+  if (kind === 'lunarYearly') {
+    const hit = ev.lunar ? nextLunarOccurrenceFrom(ev.lunar, fromIdx) : null;
+    return hit ? dayIndex(hit.date) : base;
+  }
+  if (kind === 'monthly') {
+    const orig = parseYmd(ev.date);
+    const from = parseYmd(dayToYmd(fromIdx));
+    let y = from.y;
+    let m = from.m;
+    for (let i = 0; i < 24; i += 1) {
+      const idx = dayIndex(ymd(y, m, Math.min(orig.d, daysInMonth(y, m))));
+      if (idx >= fromIdx) return idx;
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+    }
+    return base;
+  }
+  if (kind === 'weekly' || kind === 'interval') {
+    const step = kind === 'weekly' ? 7 : Math.max(1, Math.round(Number(ev.interval) || 1));
+    if (fromIdx <= base) return base;
+    return base + Math.ceil((fromIdx - base) / step) * step;
+  }
+  if (kind === 'lunarMonthly') {
+    const day = lunarMonthlyDay(ev);
+    if (!day) return base;
+    const hit = nextLunarMonthlyFrom(day, Math.max(base, fromIdx));
+    return hit == null ? base : hit;
+  }
+  return base;
+}
+
+/* 重复日子从 from（默认今天）起下一次的公历日期 */
+function nextOccurrenceDate(ev, from = todayStr()) {
+  return dayToYmd(occurrenceOnOrAfter(ev, dayIndex(from)));
+}
+
+/* 保留旧接口，生日仍然固定每年重复 */
+function nextRepeatDate(ev) {
+  return dayToYmd(yearlyOnOrAfter(ev.date, dayIndex(todayStr())));
+}
+
+/* 日子这次显示 / 倒数的那一天：重复日子取下一次，农历按换算后的公历日期。
    农历换算只覆盖 1901–2100；超出范围时退回记录本身的公历日期，避免算出错误的倒数。 */
 function eventWhen(ev) {
-  if (ev.lunar && ev.repeatYearly) {
-    const next = nextLunarOccurrence(ev.lunar);
-    return next ? next.date : ev.date;
-  }
-  if (ev.repeatYearly) return nextRepeatDate(ev);
-  return ev.date;
+  if (!isRepeating(ev)) return ev.date;
+  return nextOccurrenceDate(ev);
 }
 
 function infoOf(ev) {
   const diff = diffFromToday(ev.date);
-  if (ev.repeatYearly) {
+  if (isRepeating(ev)) {
     const next = eventWhen(ev);
     const days = diffFromToday(next);
-    return { kind: days === 0 ? 'today' : days > 0 ? 'count' : 'past', days: Math.abs(days), next, diff };
+    if (days === 0) return { kind: 'today', days: 0, next, diff };
+    if (days > 0) return { kind: 'count', days, next, diff };
+    return { kind: 'past', days: -days, next, diff };
   }
   if (diff === 0) return { kind: 'today', days: 0 };
   if (diff > 0) return { kind: 'count', days: diff };
@@ -108,7 +213,7 @@ function infoOf(ev) {
 }
 
 function sortValue(ev) {
-  const when = ev.repeatYearly ? eventWhen(ev) : ev.date;
+  const when = eventWhen(ev);
   const diff = diffFromToday(when);
   return diff >= 0 ? diff : 1e6 - diff;
 }
@@ -292,6 +397,17 @@ function lunarLabelOf(dateStr) {
   return `${l.leap ? '闰' : ''}${LUNAR_MONTHS[l.m - 1]}${LUNAR_DAYS[l.d - 1]}`;
 }
 
+/* 列表上显示的农历标记：每年农历带月份，每月农历只显示日子 */
+function lunarMarkOf(ev, dateStr) {
+  if (repeatKindOf(ev) === 'lunarMonthly') {
+    const day = lunarMonthlyDay(ev);
+    return day ? `农历${LUNAR_DAYS[day - 1]}` : '';
+  }
+  if (!ev.lunar) return '';
+  const label = lunarLabelOf(dateStr);
+  return label ? `农历${label}` : '';
+}
+
 /* 农历月日换算到某个农历年的公历日期（闰月缺失时按普通月） */
 function lunarInYear(lunar, ly) {
   const di = lunarToDayIndex(ly, lunar.m, lunar.d, lunar.leap);
@@ -302,13 +418,51 @@ function lunarInYear(lunar, ly) {
 /* 从今天起的下一次农历月日；闰月缺失的年份按普通月计算。
    超出 1901–2100 时返回 null，由调用方提示或退回公历日期。 */
 function nextLunarOccurrence(lunar) {
-  const ty = parseYmd(todayStr()).y;
-  const today = dayIndex(todayStr());
-  for (let ly = ty - 1; ly <= ty + 2 && ly <= LUNAR_END; ly += 1) {
-    const hit = lunarInYear(lunar, ly);
-    if (hit && dayIndex(hit.date) >= today) return hit;
+  return nextLunarOccurrenceFrom(lunar, dayIndex(todayStr()));
+}
+
+/* 某个农历月日是否落在某个公历日期（跨年农历月会落在次年年初） */
+const lunarDotCache = new Map();
+
+function lunarHitsDate(lunar, ds) {
+  const gy = parseYmd(ds).y;
+  const key = `${lunar.m}|${lunar.d}|${lunar.leap ? 1 : 0}|${gy}`;
+  let set = lunarDotCache.get(key);
+  if (!set) {
+    set = new Set();
+    for (let ly = gy - 1; ly <= gy; ly += 1) {
+      const hit = lunarInYear(lunar, ly);
+      if (hit) set.add(hit.date);
+    }
+    lunarDotCache.set(key, set);
   }
-  return null;
+  return set.has(ds);
+}
+
+/* 某个公历日期是不是这个日子的“发生日”（含各种重复规则） */
+function occursOn(ev, ds) {
+  const kind = repeatKindOf(ev);
+  const di = dayIndex(ds);
+  const base = dayIndex(ev.date);
+  if (kind === 'once') return ev.date === ds;
+  if (di < base) return false;
+  const cur = parseYmd(ds);
+  if (kind === 'yearly') {
+    const orig = parseYmd(ev.date);
+    return cur.m === orig.m && cur.d === Math.min(orig.d, daysInMonth(cur.y, cur.m));
+  }
+  if (kind === 'lunarYearly') return !!ev.lunar && lunarHitsDate(ev.lunar, ds);
+  if (kind === 'monthly') {
+    const orig = parseYmd(ev.date);
+    return cur.d === Math.min(orig.d, daysInMonth(cur.y, cur.m));
+  }
+  if (kind === 'weekly') return (di - base) % 7 === 0;
+  if (kind === 'interval') return (di - base) % Math.max(1, Math.round(Number(ev.interval) || 1)) === 0;
+  if (kind === 'lunarMonthly') {
+    const l = lunarFromDayIndex(di);
+    return !!l && l.d === lunarMonthlyDay(ev);
+  }
+  return false;
 }
 
 function normalizeLunar(value) {

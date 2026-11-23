@@ -150,11 +150,18 @@
       </div>
 
       <div class="field" id="timeField">
-        <label for="evTime">截止时刻 <span class="hint">可选 · 不会单独提醒</span></label>
+        <label for="evTime">截止时刻 <span class="hint">可选</span></label>
         <div class="time-row">
           <input id="evTime" type="time" step="60" aria-label="截止时刻">
           <button type="button" class="link time-clear" data-act="clear-time" id="timeClear" hidden>清除</button>
         </div>
+        <button class="switch-row compact" data-act="toggle-at-time" id="atTimeRow" role="switch" aria-checked="false">
+          <span class="switch-text">
+            <b>到点提醒</b>
+            <i>在截止时刻准时通知</i>
+          </span>
+          <span class="switch" data-on="false" aria-hidden="true"></span>
+        </button>
       </div>
 
       <div class="field" id="fieldCat1">
@@ -167,13 +174,16 @@
         <div class="chips small" id="chip2"></div>
       </div>
 
-      <button class="switch-row" data-act="toggle-repeat" role="switch" aria-checked="false" id="repeatRow">
-        <span class="switch-text">
-          <b>每年重复</b>
-          <i>生日、结婚纪念日等固定日子</i>
-        </span>
-        <span class="switch" data-on="false" aria-hidden="true"></span>
-      </button>
+      <div class="field" id="repeatField">
+        <label>重复 <span class="hint">可不设置</span></label>
+        <div class="chips" id="repeatChips"></div>
+        <div class="repeat-custom" id="repeatCustom" hidden>
+          <span>每</span>
+          <input id="intervalInput" type="number" inputmode="numeric" min="1" max="3650" value="30" aria-label="间隔天数">
+          <span>天一次</span>
+        </div>
+        <p class="field-note" id="repeatNote"></p>
+      </div>
 
       <div class="switch-row locked" id="birthRepeat" hidden aria-disabled="true">
         <span class="switch-text">
@@ -186,6 +196,7 @@
       <div class="field" id="remindField">
         <label>提醒 <span class="hint">用系统通知 · 可多选</span></label>
         <div class="chips" id="remindChips"></div>
+        <p class="field-note" id="remindTimeHint">「提前 2 小时 / 30 分钟 / 到点提醒」按截止时刻计算，请先填写上方截止时刻。</p>
         <div class="remind-times" id="remindTimes" hidden></div>
         <p class="field-note" id="remindNote" hidden>通知权限还没开启，提醒暂时不会发送。</p>
       </div>

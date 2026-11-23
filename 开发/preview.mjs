@@ -229,7 +229,7 @@ results.searchCountText = await evaluate("document.querySelector('#homeCount')?.
 await shot('01c-home-search');
 await evaluate("document.querySelector('[data-act=\"search-clear\"]').click()");
 await sleep(300);
-results.searchCleared = await evaluate("document.querySelector('#homeSearch').value === '' && document.querySelectorAll('#homeList .event').length === 8");
+results.searchCleared = await evaluate("document.querySelector('#homeSearch').value === '' && document.querySelectorAll('#homeList .event').length === 10");
 
 // 首页时间视图
 await evaluate("document.querySelector('[data-act=\"home-mode\"][data-mode=\"time\"]').click()");
@@ -245,7 +245,7 @@ results.modeBackToCat = await evaluate("!!document.querySelector('#homeList .fol
 // 今日清单：把两个真实演示日子临时挪到今天，再点顶部卡片
 results.todayInjected = await evaluate(`(() => {
   const d = todayStr();
-  const picks = state.events.filter((e) => !e.repeatYearly && !e.lunar).slice(0, 2);
+  const picks = state.events.filter((e) => repeatKindOf(e) === 'once' && !e.lunar).slice(0, 2);
   window.__todayBackup = picks.map((e) => [e.id, e.date]);
   picks.forEach((e) => { e.date = d; });
   renderAll();
@@ -456,7 +456,8 @@ await sleep(200);
 await evaluate(`(() => {
   const chip = [...document.querySelectorAll('#chip2 .chip')].find(c => c.textContent.includes('旅行'));
   chip?.click();
-  document.querySelector('[data-act="toggle-repeat"]').click();
+  const repeatChip = [...document.querySelectorAll('#repeatChips .chip')].find(c => c.textContent.trim() === '每年');
+  repeatChip?.click();
   const clock = document.querySelector('#evTime');
   clock.value = '18:00';
   clock.dispatchEvent(new Event('change', { bubbles: true }));
@@ -522,7 +523,7 @@ await shot('11-birthday');
 // 新建生日：只填名字，每年重复锁定
 await evaluate("document.querySelector('[data-act=\"new-birthday\"]').click()");
 await sleep(500);
-results.birthRepeatLocked = await evaluate("!document.querySelector('#birthRepeat').hidden && document.querySelector('#repeatRow').hidden");
+results.birthRepeatLocked = await evaluate("!document.querySelector('#birthRepeat').hidden && document.querySelector('#repeatField').hidden");
 results.birthCatHidden = await evaluate("document.querySelector('#fieldCat1').hidden");
 await evaluate(`(() => {
   const input = document.querySelector('#evName');
@@ -598,9 +599,9 @@ await evaluate("(() => { const chip = [...document.querySelectorAll('#remindChip
 await sleep(300);
 results.remindTimeVisible = await evaluate("!document.querySelector('#remindTimes').hidden");
 results.remindRowCount = await evaluate("document.querySelectorAll('#remindTimes .remind-time').length");
-results.remindDefaultTime = await evaluate("document.querySelector('#remindTimes input[data-lead=\"1\"]').value");
+results.remindDefaultTime = await evaluate("document.querySelector('#remindTimes input[data-key=\"day:1\"]').value");
 await evaluate(`(() => {
-  const input = document.querySelector('#remindTimes input[data-lead="3"]');
+  const input = document.querySelector('#remindTimes input[data-key="day:3"]');
   input.value = '20:00';
   input.dispatchEvent(new Event('change', { bubbles: true }));
 })()`);
@@ -612,7 +613,7 @@ results.remindEditorLayout = await evaluate(`(() => {
     chips: document.querySelectorAll('#remindChips .chip').length,
     rows: document.querySelectorAll('#remindTimes .remind-time').length,
     row: rect('#remindTimes .remind-time'),
-    input: rect('#remindTimes input[data-lead="1"]'),
+    input: rect('#remindTimes input[data-key="day:1"]'),
     label: rect('#remindTimes .remind-time > span'),
     overflowX: document.documentElement.scrollWidth - innerWidth
   };
@@ -727,10 +728,10 @@ await evaluate(`(() => {
   chip.click();
   const chip2 = [...document.querySelectorAll('#remindChips .chip')].find((c) => c.textContent.trim() === '提前 1 天');
   chip2.click();
-  const time = document.querySelector('#remindTimes input[data-lead="0"]');
+  const time = document.querySelector('#remindTimes input[data-key="day:0"]');
   time.value = '23:59';
   time.dispatchEvent(new Event('change', { bubbles: true }));
-  const time2 = document.querySelector('#remindTimes input[data-lead="1"]');
+  const time2 = document.querySelector('#remindTimes input[data-key="day:1"]');
   time2.value = '08:15';
   time2.dispatchEvent(new Event('change', { bubbles: true }));
   const clock = document.querySelector('#evTime');
@@ -742,8 +743,8 @@ await sleep(700);
 const addedState = await getState();
 results.persistedAdd = !!addedState && addedState.events.length === 1 && addedState.events[0].name === '持久化测试';
 results.timeSaved = !!addedState && addedState.events[0].time === '18:40';
-results.remindSaved = !!addedState && JSON.stringify(addedState.events[0].remind) === JSON.stringify({ lead: 0, time: '23:59' });
-results.remindsSaved = !!addedState && JSON.stringify(addedState.events[0].reminds.map((r) => `${r.lead}@${r.time}`)) === JSON.stringify(['0@23:59', '1@08:15']);
+results.remindSaved = !!addedState && JSON.stringify(addedState.events[0].remind) === JSON.stringify({ unit: 'day', n: 0, time: '23:59' });
+results.remindsSaved = !!addedState && JSON.stringify(addedState.events[0].reminds.map((r) => `${r.unit}:${r.n}@${r.time}`)) === JSON.stringify(['day:0@23:59', 'day:1@08:15']);
 results.remindPlanCount = await evaluate("reminderPlan().length");
 results.remindPlanMatch = await evaluate(`(() => {
   const s = JSON.parse(localStorage.getItem('youri.state.v1'));
@@ -959,7 +960,8 @@ await sleep(300);
 results.lunarLeapNote = await evaluate("document.querySelector('#lunarNote').textContent");
 await shot('16-lunar-editor');
 await evaluate(`(() => {
-  document.querySelector('[data-act="toggle-repeat"]').click();
+  const chip = [...document.querySelectorAll('#repeatChips .chip')].find((c) => c.textContent.trim() === '每年农历');
+  chip.click();
   const input = document.querySelector('#evName');
   input.value = '农历测试';
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -968,12 +970,77 @@ await evaluate(`(() => {
 await sleep(700);
 results.lunarSaved = await evaluate(`(() => {
   const ev = JSON.parse(localStorage.getItem('youri.state.v1')).events.find((e) => e.name === '农历测试');
-  return ev ? { date: ev.date, lunar: ev.lunar, repeat: ev.repeatYearly } : null;
+  return ev ? { date: ev.date, lunar: ev.lunar, repeat: ev.repeat } : null;
 })()`);
 await reloadAndWait();
 results.lunarSavedMeta = await evaluate(`(() => {
   const ev = [...document.querySelectorAll('.event')].find((e) => e.textContent.includes('农历测试'));
   return ev ? ev.querySelector('.event-meta').textContent : null;
+})()`);
+
+/* ------------------------- 重复规则 / 提醒粒度（1.4.0） ------------------------- */
+await evaluate("document.querySelector('#fabNew').click()");
+await sleep(450);
+await evaluate(`(() => {
+  pickDate(dayToYmd(dayIndex(todayStr()) + 5));
+  const input = document.querySelector('#evName');
+  input.value = '每月账单';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  [...document.querySelectorAll('#repeatChips .chip')].find((c) => c.textContent.trim() === '每月').click();
+  const clock = document.querySelector('#evTime');
+  clock.value = '10:00';
+  clock.dispatchEvent(new Event('change', { bubbles: true }));
+  document.querySelector('#atTimeRow').click();
+  [...document.querySelectorAll('#remindChips .chip')].find((c) => c.textContent.trim() === '自定义天数').click();
+  [...document.querySelectorAll('#remindChips .chip')].find((c) => c.textContent.trim() === '提前 2 小时').click();
+})()`);
+await sleep(400);
+results.repeatChipActive = await evaluate("document.querySelector('#repeatChips .chip.on')?.textContent.trim()");
+results.repeatNote = await evaluate("document.querySelector('#repeatNote').textContent");
+results.customDaysInput = await evaluate("document.querySelector('#remindTimes .remind-days')?.value");
+await evaluate(`(() => {
+  const days = document.querySelector('#remindTimes .remind-days');
+  days.value = '3';
+  days.dispatchEvent(new Event('change', { bubbles: true }));
+})()`);
+await sleep(350);
+results.atTimeOn = await evaluate("document.querySelector('#atTimeRow').getAttribute('aria-checked')");
+results.remindRowsNew = await evaluate("[...document.querySelectorAll('#remindTimes .remind-time')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim())");
+await shot('22-editor-repeat');
+await evaluate("document.querySelector('#saveBtn').click()");
+await sleep(700);
+results.repeatSaved = await evaluate(`(() => {
+  const s = JSON.parse(localStorage.getItem('youri.state.v1'));
+  const ev = s.events.find((e) => e.name === '每月账单');
+  return ev ? { repeat: ev.repeat, interval: ev.interval, time: ev.time, reminds: ev.reminds } : null;
+})()`);
+results.repeatMeta = await evaluate(`(() => {
+  const row = [...document.querySelectorAll('.event')].find((e) => e.textContent.includes('每月账单'));
+  return row ? row.querySelector('.event-meta').textContent : null;
+})()`);
+results.repeatPlan = await evaluate(`(() => reminderPlan()
+  .filter((p) => p.title === '每月账单')
+  .map((p) => ({ body: p.body, at: new Date(p.at).toTimeString().slice(0, 5), date: p.date })) )()`);
+await evaluate("[...document.querySelectorAll('.event')].find((e) => e.textContent.includes('每月账单')).click()");
+await sleep(400);
+results.repeatDetail = await evaluate(`(() => [...document.querySelectorAll('#detailBody .d-row')]
+  .map((r) => [r.querySelector('span').textContent, r.querySelector('b').innerText.replace(/\\n/g, ' / ')])
+  .filter((r) => r[0] === '重复' || r[0] === '提醒' || r[0] === '截止时刻'))()`);
+await evaluate("document.querySelector('[data-act=\"detail-close\"]').click()");
+await sleep(350);
+results.ruleEngine = await evaluate(`(() => {
+  const base = dayToYmd(dayIndex(todayStr()) - 30);
+  const weekly = nextOccurrenceDate({ date: base, repeat: 'weekly' });
+  const interval = nextOccurrenceDate({ date: base, repeat: 'interval', interval: 100 });
+  const lunarMonthly = nextOccurrenceDate({ date: base, repeat: 'lunarMonthly', lunarDay: 15 });
+  return {
+    weekly,
+    weeklyOk: (dayIndex(weekly) - dayIndex(base)) % 7 === 0 && diffFromToday(weekly) >= 0,
+    interval,
+    intervalOk: dayIndex(interval) - dayIndex(base) === 100 && diffFromToday(interval) >= 0,
+    lunarMonthly,
+    lunarMonthlyOk: lunarOfDate(lunarMonthly).d === 15 && diffFromToday(lunarMonthly) >= 0
+  };
 })()`);
 
 await evaluate("document.querySelector('.tab[data-view=\"birth\"]').click()");
@@ -989,7 +1056,9 @@ results.lunarBirthRemindDates = await evaluate("reminderPlan().filter((x) => x.t
 results.birthRemindMatch = await evaluate(`(() => {
   const p = reminderPlan().find((x) => x.title === '林小满的生日');
   if (!p) return false;
-  const expected = new Date(2026, 10, 2 - 7, 8, 15, 0, 0).getTime();
+  const next = nextRepeatDate({ date: '1996-11-02' });
+  const { y, m, d } = parseYmd(next);
+  const expected = new Date(y, m - 1, d - 7, 8, 15, 0, 0).getTime();
   return Math.abs(p.at - expected) < 1000 && p.body.includes('还有 7 天');
 })()`);
 results.pastRemindSkipped = await evaluate("!reminderPlan().some((x) => x.title === '过去的日子')");
@@ -1017,7 +1086,7 @@ results.birthEdited = await evaluate("[...document.querySelectorAll('.birth-main
 results.birthRemindKept = await evaluate(`(() => {
   const s = JSON.parse(localStorage.getItem('youri.state.v1'));
   const b = s.birthdays.find((x) => x.id === 'b1');
-  return !!b && b.remind.lead === 7 && b.remind.time === '08:15';
+  return !!b && b.remind.unit === 'day' && b.remind.n === 7 && b.remind.time === '08:15';
 })()`);
 
 await evaluate("document.querySelector('.tab[data-view=\"todo\"]').click()");

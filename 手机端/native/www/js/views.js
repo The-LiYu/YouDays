@@ -104,7 +104,8 @@ function matchesHomeQuery(ev, query) {
     ev.date,
     shortDate(ev.date),
     shortDate(when),
-    ev.lunar ? `农历${lunarLabelOf(when)}` : ''
+    lunarMarkOf(ev, when),
+    repeatLabel(ev)
   ]
     .join(' ')
     .toLowerCase();
@@ -161,15 +162,15 @@ function heroHTML() {
     : info.kind === 'count'
       ? '下一个日子'
       : '最近的纪念';
-  const chip = ev.repeatYearly ? '每年' : path.text;
+  const chip = isRepeating(ev) ? repeatLabel(ev) : path.text;
   const numHTML = isToday
     ? '<div class="hero-count is-today"><b>今天</b></div>'
     : `<div class="hero-count"><b>${info.days}</b><span>${info.kind === 'count' ? '天后' : '天前'}</span></div>`;
   const when = eventWhen(ev);
-  const lunarText = ev.lunar ? lunarLabelOf(when) : '';
-  const meta = lunarText
-    ? `农历${lunarText} · ${shortDate(when)} · ${path.text}`
-    : ev.repeatYearly ? `每年 ${shortDate(ev.date)} · ${path.text}` : `${shortDate(ev.date)} · ${path.text}`;
+  const lunarMark = lunarMarkOf(ev, when);
+  const meta = lunarMark
+    ? `${lunarMark} · ${shortDate(when)} · ${path.text}`
+    : isRepeating(ev) ? `${repeatLabel(ev)} · ${shortDate(when)} · ${path.text}` : `${shortDate(ev.date)} · ${path.text}`;
   const act = multiToday ? 'open-today' : 'open-event';
   return `<div class="hero" role="button" tabindex="0" data-act="${act}" data-id="${ev.id}">
     <div class="hero-top">
@@ -184,7 +185,7 @@ function heroHTML() {
       ${numHTML}
     </div>
     <div class="hero-foot">
-      <span>${fullDateWeek(ev.lunar ? when : ev.date)}${ev.repeatYearly ? ' · 每年重复' : ''}</span>
+      <span>${fullDateWeek(when)}${isRepeating(ev) ? ` · ${repeatLabel(ev)}重复` : ''}</span>
       <span class="arrow">${multiToday ? `查看这 ${pick.todayCount} 个 ›` : '查看 ›'}</span>
     </div>
   </div>`;
@@ -199,16 +200,14 @@ function sortArrowsHTML(kind, id, first, last) {
 
 function eventMetaText(ev) {
   const when = eventWhen(ev);
-  const lunarText = ev.lunar ? lunarLabelOf(when) : '';
-  if (lunarText) {
-    const label = `农历${lunarText}`;
-    return ev.repeatYearly
-      ? `${label} · ${shortDate(when)} · 每年`
-      : `${label} · ${fullDate(when)} · 周${WEEK_CN[weekdayOf(when)]}`;
+  const lunarMark = lunarMarkOf(ev, when);
+  if (isRepeating(ev)) {
+    return lunarMark
+      ? `${lunarMark} · ${shortDate(when)} · ${repeatLabel(ev)}`
+      : `${shortDate(when)} · ${repeatLabel(ev)}`;
   }
-  return ev.repeatYearly
-    ? `${shortDate(ev.date)} · 每年`
-    : `${fullDate(ev.date)} · 周${WEEK_CN[weekdayOf(ev.date)]}`;
+  if (lunarMark) return `${lunarMark} · ${fullDate(when)} · 周${WEEK_CN[weekdayOf(when)]}`;
+  return `${fullDate(ev.date)} · 周${WEEK_CN[weekdayOf(ev.date)]}`;
 }
 
 function eventHTML(ev, sortMeta, extraMeta) {
@@ -223,8 +222,9 @@ function eventHTML(ev, sortMeta, extraMeta) {
   } else {
     countHTML = `<div class="event-count past"><span class="n">${info.days}</span><span class="u">天前</span></div>`;
   }
+  const rule = isRepeating(ev) ? `<span class="tag">${repeatLabel(ev)}</span>` : '';
   const body = `<div class="event-main">
-      <div class="event-name"><span>${esc(ev.name)}</span>${ev.repeatYearly ? '<span class="tag">每年</span>' : ''}${remindsOf(ev).length ? ICONS.bellMini : ''}</div>
+      <div class="event-name"><span>${esc(ev.name)}</span>${rule}${remindsOf(ev).length ? ICONS.bellMini : ''}</div>
       <div class="event-meta">${metaText}</div>
     </div>
     ${countHTML}`;
@@ -584,7 +584,7 @@ function birthdayInfo(b) {
     const days = diffFromToday(hit.date);
     return { next: hit.date, days, kind: days === 0 ? 'today' : 'count' };
   }
-  const next = nextRepeatDate({ date: b.date, repeatYearly: true });
+  const next = nextRepeatDate({ date: b.date });
   const days = diffFromToday(next);
   return { next, days, kind: days === 0 ? 'today' : 'count' };
 }
@@ -780,13 +780,15 @@ function detailHTML(ev) {
   const orig = parseYmd(ev.date);
   const diff = diffFromToday(ev.date);
   const isPast = diff < 0;
+  const repeatKind = repeatKindOf(ev);
+  const repeating = isRepeating(ev);
   let numHTML;
   let label;
   if (info.kind === 'today') {
     label = '就是今天';
     numHTML = '<div class="detail-num word">今天</div>';
   } else if (info.kind === 'count') {
-    label = ev.repeatYearly ? '距离下一次' : '距离这一天';
+    label = repeating ? '距离下一次' : '距离这一天';
     numHTML = `<div class="detail-num">${info.days}<span>天</span></div>`;
   } else {
     label = '已经过去';
@@ -796,11 +798,14 @@ function detailHTML(ev) {
   const rows = [];
   const shown = eventWhen(ev);
   const shownYmd = parseYmd(shown);
-  const lunarText = ev.lunar ? lunarLabelOf(shown) : '';
-  if (lunarText) rows.push(`<div class="d-row"><span>农历</span><b>${esc(lunarText)}</b></div>`);
+  const lunarMark = lunarMarkOf(ev, shown);
+  if (lunarMark) rows.push(`<div class="d-row"><span>农历</span><b>${esc(lunarMark.replace(/^农历/, ''))}</b></div>`);
   else if (ev.lunar) rows.push(`<div class="d-row"><span>农历</span><b>超出可换算范围（${LUNAR_RANGE_TEXT}），暂按公历显示</b></div>`);
   rows.push(`<div class="d-row"><span>日期</span><b>${fullDateWeek(shown)}</b></div>`);
-  if (ev.time) rows.push(`<div class="d-row"><span>截止时刻</span><b>${esc(ev.time)}</b></div>`);
+  if (ev.time) {
+    const byMinute = remindsOf(ev).some((r) => r.unit === 'min');
+    rows.push(`<div class="d-row"><span>截止时刻</span><b>${esc(ev.time)}${byMinute ? ' · 按此刻提醒' : ''}</b></div>`);
+  }
   if (info.kind === 'today') {
     rows.push('<div class="d-row"><span>状态</span><b>今天</b></div>');
   } else if (info.kind === 'count') {
@@ -811,12 +816,11 @@ function detailHTML(ev) {
   rows.push(`<div class="d-row"><span>分类</span><b>${esc(path.text)}</b></div>`);
   const reminds = remindsOf(ev);
   if (reminds.length) rows.push(`<div class="d-row"><span>提醒</span><b>${reminds.map((r) => esc(remindText(r))).join('<br>')}</b></div>`);
-  if (ev.repeatYearly) {
-    const nth = parseYmd(info.next).y - orig.y;
-    rows.push(`<div class="d-row"><span>周期</span><b>${ev.lunar ? '每年重复（按农历）' : `每年重复${nth > 0 ? ` · 第 ${nth} 个` : ' · 首次'}`}</b></div>`);
-    if (!ev.lunar) rows.push(`<div class="d-row"><span>下次</span><b>${fullDateWeek(info.next)}（${info.kind === 'today' ? '今天' : `${info.days} 天后`}）</b></div>`);
-    if (isPast && !ev.lunar) rows.push(`<div class="d-row"><span>已过</span><b>${nf(-diff)} 天</b></div>`);
-    if (!ev.lunar && orig.m === 2 && orig.d === 29 && shownYmd.m !== 2) {
+  if (repeating) {
+    rows.push(`<div class="d-row"><span>重复</span><b>${repeatDetailText(ev, shown)}</b></div>`);
+    rows.push(`<div class="d-row"><span>下次</span><b>${fullDateWeek(info.next)}（${info.kind === 'today' ? '今天' : `${info.days} 天后`}）</b></div>`);
+    if (isPast) rows.push(`<div class="d-row"><span>已过</span><b>${nf(-diff)} 天</b></div>`);
+    if (repeatKind === 'yearly' && orig.m === 2 && orig.d === 29 && shownYmd.m !== 2) {
       rows.push('<div class="d-row"><span>说明</span><b>平年没有 2 月 29 日，按 2 月 28 日计算</b></div>');
     }
   }
@@ -829,6 +833,24 @@ function detailHTML(ev) {
       <span class="detail-cat" style="--c:${path.color}"><i class="chip-dot"></i>${esc(path.text)}</span>
     </div>
     <div class="detail-rows">${rows.join('')}</div>`;
+}
+
+function repeatDetailText(ev, shown) {
+  const kind = repeatKindOf(ev);
+  const orig = parseYmd(ev.date);
+  if (kind === 'yearly') {
+    const nth = parseYmd(shown).y - orig.y;
+    return `每年重复${nth > 0 ? ` · 第 ${nth} 个` : ' · 首次'}`;
+  }
+  if (kind === 'monthly') {
+    const dim = daysInMonth(orig.y, orig.m);
+    return orig.d > dim ? `每月 ${orig.d} 日（小月按月末）` : `每月 ${orig.d} 日`;
+  }
+  if (kind === 'weekly') return `每周${WEEK_CN[weekdayOf(ev.date)]}`;
+  if (kind === 'interval') return `每 ${Math.max(1, Number(ev.interval) || 1)} 天`;
+  if (kind === 'lunarYearly') return '每年农历（按农历换算）';
+  if (kind === 'lunarMonthly') return `每月农历${LUNAR_DAYS[lunarMonthlyDay(ev) - 1]}`;
+  return '';
 }
 
 function detailActionsHTML(ev) {

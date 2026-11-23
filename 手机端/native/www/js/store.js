@@ -22,12 +22,23 @@ function defaultCats() {
   ];
 }
 
+/* 提醒模型：
+   day → { unit:'day', n: 提前天数（0 = 当天）, time: 'HH:MM' }
+   min → { unit:'min', n: 提前分钟数（0 = 到点），按截止时刻计算 }
+   旧版的 { lead, time } 会在读取时自动转成 day。 */
+const REMIND_DAY_MAX = 3650;
+const REMIND_MIN_MAX = 10080;
+
 function normalizeRemind(value) {
   if (!value || typeof value !== 'object') return null;
-  const lead = Number(value.lead);
-  if (!REMIND_LEADS.includes(lead)) return null;
-  const time = isClockTime(value.time) ? String(value.time) : '09:00';
-  return { lead, time };
+  if (value.unit === 'min') {
+    const n = Math.round(Number(value.n));
+    if (!Number.isFinite(n) || n < 0 || n > REMIND_MIN_MAX) return null;
+    return { unit: 'min', n, time: '' };
+  }
+  const n = Math.round(Number(value.unit === 'day' ? value.n : value.lead));
+  if (!Number.isFinite(n) || n < 0 || n > REMIND_DAY_MAX) return null;
+  return { unit: 'day', n, time: isClockTime(value.time) ? String(value.time) : '09:00' };
 }
 
 /* 事件的可选「截止时刻」，格式 HH:MM，空字符串表示未填 */
@@ -35,20 +46,63 @@ function isClockTime(value) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ''));
 }
 
-/* 一个日子 / 生日可有多条提醒，按「当天 → 提前 1 → 3 → 7 天」排序 */
+/* 一天中的分钟数转成人话：120 → 2 小时，90 → 1 小时 30 分钟 */
+function remindSpan(minutes) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h && m) return `${h} 小时 ${m} 分钟`;
+  return h ? `${h} 小时` : `${m} 分钟`;
+}
+
+function dayLeadLabel(n) {
+  return n === 0 ? '当天' : `提前 ${n} 天`;
+}
+
+/* 保留旧名字，默认提前天数仍然只用「当天 / 提前 N 天」 */
+function leadLabel(lead) {
+  return dayLeadLabel(lead);
+}
+
+function remindLabel(remind) {
+  if (!remind) return '';
+  if (remind.unit === 'min') {
+    return remind.n === 0 ? '到点提醒' : `提前 ${remindSpan(remind.n)}`;
+  }
+  return dayLeadLabel(remind.n);
+}
+
+function remindText(remind) {
+  if (!remind) return '';
+  if (remind.unit === 'min') {
+    return remind.n === 0 ? '到点提醒 · 按截止时刻' : `${remindLabel(remind)} · 按截止时刻`;
+  }
+  return `${remindLabel(remind)} · ${remind.time}`;
+}
+
+/* 一天内的提醒按「当天 → 提前 1 → 3 → 7 天 → 自定义天 → 提前小时 → 到点」排 */
+function remindOrder(a, b) {
+  if (a.unit === 'day' && b.unit === 'day') return a.n - b.n;
+  if (a.unit === 'day') return -1;
+  if (b.unit === 'day') return 1;
+  return b.n - a.n;
+}
+
+/* 一个日子 / 生日可有多条提醒，重复的「单位 + 数量」只保留一条 */
 function normalizeReminds(value, legacy) {
   const list = Array.isArray(value) ? value : [];
   const out = [];
   const seen = new Set();
   list.forEach((item) => {
     const one = normalizeRemind(item);
-    if (!one || seen.has(one.lead)) return;
-    seen.add(one.lead);
+    if (!one) return;
+    const key = `${one.unit}:${one.n}`;
+    if (seen.has(key)) return;
+    seen.add(key);
     out.push(one);
   });
   const old = normalizeRemind(legacy);
   if (!out.length && old) out.push(old);
-  return out.sort((a, b) => REMIND_LEADS.indexOf(a.lead) - REMIND_LEADS.indexOf(b.lead));
+  return out.sort(remindOrder);
 }
 
 /* 读取时兼容旧版单条提醒（remind 对象） */
@@ -58,26 +112,40 @@ function remindsOf(item) {
   return item.remind ? [item.remind] : [];
 }
 
-function leadLabel(lead) {
-  return lead === 0 ? '当天' : `提前 ${lead} 天`;
-}
-
-function remindText(remind) {
-  return remind ? `${leadLabel(remind.lead)} · ${remind.time}` : '';
+/* 重复规则：旧数据只有 repeatYearly，读取时换算成具体规则 */
+function normalizeRepeatKind(ev) {
+  const kind = REPEAT_KINDS.includes(ev.repeat)
+    ? ev.repeat
+    : ev.repeatYearly
+      ? (ev.lunar ? 'lunarYearly' : 'yearly')
+      : 'once';
+  if (kind === 'lunarYearly' && !normalizeLunar(ev.lunar)) return 'once';
+  if (kind === 'lunarMonthly' && !lunarMonthlyDay(ev)) return 'once';
+  return kind;
 }
 
 function normalizeEvent(ev) {
   const order = ev.order == null ? null : Number(ev.order);
-  const reminds = normalizeReminds(ev.reminds, ev.remind);
+  const time = isClockTime(ev.time) ? String(ev.time) : '';
+  /* 分钟级提醒要按截止时刻计算，没有时刻的旧数据直接丢弃，避免存下永远不会响的提醒 */
+  const reminds = normalizeReminds(ev.reminds, ev.remind).filter((r) => r.unit !== 'min' || time);
+  const repeat = normalizeRepeatKind(ev);
+  const lunar = normalizeLunar(ev.lunar);
+  const interval = Math.min(REMIND_DAY_MAX, Math.max(1, Math.round(Number(ev.interval)) || 30));
+  const lunarDay = repeat === 'lunarMonthly' ? lunarMonthlyDay(ev) : null;
   return {
     id: ev.id || uid('e_'),
     name: String(ev.name || '').slice(0, 24),
     date: ev.date,
-    time: isClockTime(ev.time) ? String(ev.time) : '',
-    lunar: normalizeLunar(ev.lunar),
+    time,
+    lunar: repeat === 'lunarMonthly' ? null : lunar,
+    lunarDay,
     cat1: ev.cat1 || null,
     cat2: ev.cat2 || null,
-    repeatYearly: !!ev.repeatYearly,
+    repeat,
+    /* 兼容旧字段与旧云端快照；重复规则以 repeat 为准 */
+    repeatYearly: repeat === 'yearly' || repeat === 'lunarYearly',
+    interval,
     note: String(ev.note || '').slice(0, 140),
     remind: reminds[0] || null,
     reminds,
@@ -204,30 +272,35 @@ function demoState() {
     const hit = nextLunarOccurrence(lunar);
     return hit ? hit.date : fallback;
   };
-  const add = (name, offset, c1, c2, repeat = false, note = '', remind = null, time = '', lunar = null) => {
+  const add = (name, offset, c1, c2, opt = {}) => {
+    const repeat = opt.repeat || 'once';
     s.events.push({
       id: uid('e_'),
       name,
-      date: lunar ? lunarDate(lunar, offsetDate(offset)) : offsetDate(offset),
-      time,
-      lunar,
+      date: opt.lunar ? lunarDate(opt.lunar, offsetDate(offset)) : offsetDate(offset),
+      time: opt.time || '',
+      lunar: opt.lunar || null,
+      lunarDay: repeat === 'lunarMonthly' ? opt.lunarDay || null : null,
       cat1: catId(c1),
       cat2: c2 ? catId(c2) : null,
-      repeatYearly: repeat,
-      note,
-      remind,
-      reminds: remind ? [remind] : [],
+      repeat,
+      interval: opt.interval || 30,
+      note: opt.note || '',
+      remind: opt.remind || null,
+      reminds: opt.remind ? [opt.remind] : opt.reminds || [],
       createdAt: Date.now()
     });
   };
-  add('小满的生日', 12, '生活', '生日', true, '记得提前订花，晚上回家吃饭', { lead: 1, time: '09:00' });
-  add('我们的纪念日', 26, '家人', '纪念日', true, '第七年', { lead: 3, time: '20:00' });
-  add('去看海', 5, '生活', '旅行', false, '高铁 09:12，带相机', { lead: 0, time: '07:30' }, '09:12');
-  add('中秋团圆', 0, '生活', '节日', true, '记得买月饼', null, '', { m: 8, d: 15, leap: false });
-  add('考研初试', 61, '成长', '目标', false, '');
-  add('搬进新家', -40, '生活', '', false, '那天下了小雨');
-  add('毕业典礼', -380, '成长', '里程碑', false, '');
-  add('第一次看雪山', -800, '生活', '旅行', false, '');
+  add('小满的生日', 12, '生活', '生日', { repeat: 'yearly', note: '记得提前订花，晚上回家吃饭', remind: { unit: 'day', n: 1, time: '09:00' } });
+  add('我们的纪念日', 26, '家人', '纪念日', { repeat: 'yearly', note: '第七年', remind: { unit: 'day', n: 3, time: '20:00' } });
+  add('去看海', 5, '生活', '旅行', { note: '高铁 09:12，带相机', remind: { unit: 'day', n: 0, time: '07:30' }, time: '09:12' });
+  add('中秋团圆', 0, '生活', '节日', { repeat: 'lunarYearly', note: '记得买月饼', lunar: { m: 8, d: 15, leap: false } });
+  add('还信用卡', 9, '生活', '', { repeat: 'monthly', note: '每月 10 号前还清', remind: { unit: 'day', n: 1, time: '09:00' } });
+  add('每周复盘', 3, '成长', '目标', { repeat: 'weekly', note: '周日晚上十分钟' });
+  add('考研初试', 61, '成长', '目标', {});
+  add('搬进新家', -40, '生活', '', { note: '那天下了小雨' });
+  add('毕业典礼', -380, '成长', '里程碑', {});
+  add('第一次看雪山', -800, '生活', '旅行', {});
   const birth = (name, date, remind = null, lunar = null) =>
     s.birthdays.push({
       id: uid('b_'),
@@ -238,8 +311,8 @@ function demoState() {
       reminds: remind ? [remind] : [],
       createdAt: Date.now()
     });
-  birth('小满', '1996-11-02', { lead: 1, time: '09:00' });
-  birth('妈妈', '1971-12-18', { lead: 3, time: '20:00' }, { m: 12, d: 8, leap: false });
+  birth('小满', '1996-11-02', { unit: 'day', n: 1, time: '09:00' });
+  birth('妈妈', '1971-12-18', { unit: 'day', n: 3, time: '20:00' }, { m: 12, d: 8, leap: false });
   birth('阿哲', '1998-03-09');
   const todo = (text, done = false, ago = 0) =>
     s.todos.push({ id: uid('t_'), text, done, createdAt: Date.now() - (ago + 3600000) * 3, doneAt: done ? Date.now() - ago : 0 });

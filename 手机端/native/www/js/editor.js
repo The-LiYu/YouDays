@@ -14,6 +14,14 @@ function startEditor(target, kind, preset) {
   const isBirth = kind === 'birthday';
   const date = target ? target.date : todayStr();
   const d = parseYmd(date);
+  const repeat = isBirth
+    ? (target && target.lunar ? 'lunarYearly' : 'yearly')
+    : target ? repeatKindOf(target) : 'once';
+  const lunar = target && target.lunar
+    ? { ...target.lunar }
+    : target && target.repeat === 'lunarMonthly'
+      ? { m: 1, d: target.lunarDay || 1, leap: false }
+      : null;
   editor = {
     kind,
     id: target ? target.id : null,
@@ -22,14 +30,16 @@ function startEditor(target, kind, preset) {
     time: !isBirth && target ? target.time || '' : '',
     cat1: !isBirth && target ? target.cat1 : preset && preset.cat1 ? preset.cat1 : '',
     cat2: !isBirth && target ? target.cat2 : preset && preset.cat2 ? preset.cat2 : '',
-    repeat: isBirth ? true : target ? target.repeatYearly : false,
+    repeat,
+    interval: repeat === 'interval' && target ? Math.max(1, Number(target.interval) || 30) : 30,
+    customDays: 14,
     note: !isBirth && target ? target.note : '',
-    calendar: target && target.lunar ? 'lunar' : 'solar',
-    lunar: target && target.lunar ? { ...target.lunar } : null,
+    calendar: lunar ? 'lunar' : 'solar',
+    lunar,
     reminds: target
       ? normalizeReminds(target.reminds, target.remind)
       : notify.enabled && notifPerm === 'granted'
-        ? [{ lead: notify.defaultLead, time: notify.defaultTime }]
+        ? [{ unit: 'day', n: notify.defaultLead, time: notify.defaultTime }]
         : [],
     calOpen: !target,
     lunarInvalid: false,
@@ -46,7 +56,7 @@ function startEditor(target, kind, preset) {
   $('#timeClear').hidden = !editor.time;
   $('#timeField').hidden = isBirth;
   $('#fieldCat1').hidden = isBirth;
-  $('#repeatRow').hidden = isBirth;
+  $('#repeatField').hidden = isBirth;
   $('#birthRepeat').hidden = !isBirth;
   $('#noteField').hidden = isBirth;
   $('#birthPreview').hidden = !isBirth;
@@ -84,28 +94,113 @@ function editorHintText() {
   if (!editor) return '';
   if (editor.kind === 'birthday') return '生日只需要名字和日子，每年自动倒数。';
   const d = parseYmd(editor.date);
+  if (editor.calendar === 'lunar' && editor.repeat === 'lunarMonthly') {
+    const day = editor.lunar ? editor.lunar.d : 1;
+    return `按农历每月${LUNAR_DAYS[day - 1]}重复，从今天之后的第一个${LUNAR_DAYS[day - 1]}开始。`;
+  }
   if (editor.calendar === 'lunar' && (editor.lunarInvalid || !lunarOfDate(editor.date))) {
     return `这一天超出农历可换算范围（${LUNAR_RANGE_TEXT}）。`;
   }
-  if (editor.repeat && d.m === 2 && d.d === 29) return '闰年 2 月 29 日，平年按 2 月 28 日倒数。';
+  if (editor.repeat === 'yearly' && d.m === 2 && d.d === 29) return '闰年 2 月 29 日，平年按 2 月 28 日倒数。';
+  if (editor.repeat === 'monthly' && d.d > 28) return `每月 ${d.d} 日，小月按月末倒数。`;
+  if (editor.repeat === 'weekly') return `每周${WEEK_CN[weekdayOf(editor.date)]}重复，从选中的日期开始算。`;
+  if (editor.repeat === 'interval') return `每 ${editor.interval} 天重复一次，从选中的日期开始算。`;
   return '未来的日子会倒数，过去的日子会纪念。';
+}
+
+/* 编辑里的重复规则（生日固定每年） */
+function editorRepeatKind() {
+  if (!editor) return 'once';
+  if (editor.kind === 'birthday') return editor.calendar === 'lunar' ? 'lunarYearly' : 'yearly';
+  return REPEAT_KINDS.includes(editor.repeat) ? editor.repeat : 'once';
+}
+
+function editorEvent() {
+  const kind = editorRepeatKind();
+  return {
+    date: editor.date,
+    repeat: kind,
+    interval: editor.interval,
+    lunar: kind === 'lunarYearly' || kind === 'lunarMonthly' ? editor.lunar : null,
+    lunarDay: editor.lunar ? editor.lunar.d : null
+  };
+}
+
+function repeatChipHTML(kind, label, active) {
+  return `<button class="chip${active ? ' on' : ''}" style="--c:#C8553D" data-act="pick-repeat" data-repeat="${kind}" aria-pressed="${active}">${label}</button>`;
+}
+
+function renderRepeat() {
+  if (!editor || editor.kind === 'birthday') return;
+  const lunarMode = editor.calendar === 'lunar';
+  const cur = editorRepeatKind();
+  const options = lunarMode
+    ? [['once', '一次'], ['lunarYearly', '每年农历'], ['lunarMonthly', '每月农历']]
+    : [['once', '一次'], ['yearly', '每年'], ['monthly', '每月'], ['weekly', '每周'], ['interval', '每 N 天']];
+  $('#repeatChips').innerHTML = options
+    .map(([kind, label]) => repeatChipHTML(kind, kind === 'interval' && cur === 'interval' ? `每 ${editor.interval} 天` : label, cur === kind))
+    .join('');
+  const custom = $('#repeatCustom');
+  custom.hidden = cur !== 'interval';
+  if (cur === 'interval') $('#intervalInput').value = editor.interval;
+  const note = $('#repeatNote');
+  if (cur === 'once') {
+    note.textContent = '只在选中的这一天出现。';
+  } else {
+    note.textContent = `下一次：${fullDateWeek(nextOccurrenceDate(editorEvent()))}`;
+  }
+  note.hidden = !note.textContent;
+}
+
+/* 提醒下的一行：天数提醒带时间，分钟提醒按截止时刻，自定义天数可改数字 */
+const REMIND_DAY_PRESETS = [0, 1, 3, 7];
+const REMIND_MIN_KEYS = [120, 30];
+
+function remindRowHTML(r) {
+  if (r.unit === 'min') {
+    const label = r.n === 0 ? '到点提醒' : remindLabel(r);
+    return `<div class="remind-time">
+        <span>${label}</span>
+        <b>按 ${esc(editor.time || '截止时刻')}</b>
+      </div>`;
+  }
+  const custom = !REMIND_DAY_PRESETS.includes(r.n);
+  const label = custom
+    ? `<span>提前 <input class="remind-days" type="number" inputmode="numeric" min="1" max="3650" value="${r.n}" data-key="day:${r.n}" aria-label="提前天数"> 天</span>`
+    : `<span>${dayLeadLabel(r.n)}</span>`;
+  return `<div class="remind-time">
+      ${label}
+      <input type="time" step="60" value="${r.time}" data-key="day:${r.n}" aria-label="${dayLeadLabel(r.n)}的通知时间">
+    </div>`;
+}
+
+function renderAtTimeSwitch() {
+  const row = $('#atTimeRow');
+  if (!row) return;
+  const on = !!editor && editor.reminds.some((r) => r.unit === 'min' && r.n === 0);
+  row.setAttribute('aria-checked', String(on));
+  row.querySelector('.switch').dataset.on = String(on);
 }
 
 function renderRemindChips() {
   if (!editor) return;
   const cur = editor.reminds;
   const host = $('#remindChips');
-  const chip = (active, lead, label) => `<button class="chip${active ? ' on' : ''}" style="--c:${lead === '' ? '#B3A897' : '#C8553D'}" data-act="pick-remind" data-lead="${lead}" aria-pressed="${active}">${label}</button>`;
-  host.innerHTML = [chip(!cur.length, '', '不提醒'), ...REMIND_LEADS.map((lead) => chip(cur.some((r) => r.lead === lead), lead, leadLabel(lead)))].join('');
+  const chip = (active, key, label) => `<button class="chip${active ? ' on' : ''}" style="--c:#C8553D" data-act="pick-remind" data-key="${key}" aria-pressed="${active}">${label}</button>`;
+  const hasCustom = cur.some((r) => r.unit === 'day' && !REMIND_DAY_PRESETS.includes(r.n));
+  host.innerHTML = [
+    chip(!cur.length, '', '不提醒'),
+    ...REMIND_DAY_PRESETS.map((n) => chip(cur.some((r) => r.unit === 'day' && r.n === n), `day:${n}`, dayLeadLabel(n))),
+    chip(hasCustom, 'day:custom', hasCustom ? `提前 ${cur.find((r) => r.unit === 'day' && !REMIND_DAY_PRESETS.includes(r.n)).n} 天` : '自定义天数'),
+    ...REMIND_MIN_KEYS.map((n) => chip(cur.some((r) => r.unit === 'min' && r.n === n), `min:${n}`, `提前 ${remindSpan(n)}`))
+  ].join('');
   const times = $('#remindTimes');
   times.hidden = !cur.length;
-  times.innerHTML = cur
-    .map((r) => `<div class="remind-time">
-        <span>${leadLabel(r.lead)}</span>
-        <input type="time" step="60" value="${r.time}" data-lead="${r.lead}" aria-label="${leadLabel(r.lead)}的通知时间">
-      </div>`)
-    .join('');
+  times.innerHTML = cur.map(remindRowHTML).join('');
+  const hint = $('#remindTimeHint');
+  if (hint) hint.hidden = !!editor.time;
   $('#remindNote').hidden = !cur.length || notifPerm === 'granted';
+  renderAtTimeSwitch();
 }
 
 function birthPreviewText() {
@@ -141,11 +236,14 @@ function renderLunarPanel() {
     return;
   }
   panel.hidden = !editor.calOpen;
+  const monthly = editorRepeatKind() === 'lunarMonthly';
   const actual = lunarOfDate(editor.date);
-  const maxD = actual
+  const maxD = monthly ? 30 : actual
     ? (actual.leap ? lunarLeapDays(actual.ly) : lunarMonthDays(actual.ly, actual.m))
     : 30;
   const leapOk = actual ? actual.leap : false;
+  $('#lunarMonths').hidden = monthly;
+  $('#leapChip').hidden = monthly;
   $('#lunarMonths').innerHTML = LUNAR_MONTHS.map((name, i) => {
     const m = i + 1;
     const on = lunar.m === m;
@@ -161,9 +259,13 @@ function renderLunarPanel() {
   leapChip.setAttribute('aria-pressed', String(!!lunar.leap));
   leapChip.textContent = lunar.leap ? `闰${LUNAR_MONTHS[lunar.m - 1]}` : '闰月';
   const notes = [`对应公历 ${fullDateWeek(editor.date)}`];
-  if (!actual) notes.push(`当前日期超出可换算范围（${LUNAR_RANGE_TEXT}）。`);
-  if (lunar.leap && !leapOk) notes.push(`今年没有闰${LUNAR_MONTHS[lunar.m - 1]}，按${LUNAR_MONTHS[lunar.m - 1]}计算。`);
-  if (actual && lunar.d > maxD) notes.push(`今年这个月是${LUNAR_DAYS[maxD - 1]}，按月末计算。`);
+  if (monthly) {
+    notes.push(`按农历每月${LUNAR_DAYS[lunar.d - 1]}重复，只需要选初几。`);
+  } else {
+    if (!actual) notes.push(`当前日期超出可换算范围（${LUNAR_RANGE_TEXT}）。`);
+    if (lunar.leap && !leapOk) notes.push(`今年没有闰${LUNAR_MONTHS[lunar.m - 1]}，按${LUNAR_MONTHS[lunar.m - 1]}计算。`);
+    if (actual && lunar.d > maxD) notes.push(`今年这个月是${LUNAR_DAYS[maxD - 1]}，按月末计算。`);
+  }
   $('#lunarNote').textContent = notes.join(' ');
 }
 
@@ -390,34 +492,8 @@ function bindCalendarSwipe() {
   });
 }
 
-/* 农历日子在某个公历年份里落在哪一天（跨年农历月会落在次年年初） */
-const lunarDotCache = new Map();
-
-function lunarHitsDate(lunar, ds) {
-  const gy = parseYmd(ds).y;
-  const key = `${lunar.m}|${lunar.d}|${lunar.leap ? 1 : 0}|${gy}`;
-  let set = lunarDotCache.get(key);
-  if (!set) {
-    set = new Set();
-    for (let ly = gy - 1; ly <= gy; ly += 1) {
-      const hit = lunarInYear(lunar, ly);
-      if (hit) set.add(hit.date);
-    }
-    lunarDotCache.set(key, set);
-  }
-  return set.has(ds);
-}
-
 function hasEventOn(ds) {
-  return state.events.some((ev) => {
-    if (ev.date === ds) return true;
-    if (!ev.repeatYearly) return false;
-    if (ev.lunar) return lunarHitsDate(ev.lunar, ds);
-    if (dayIndex(ds) < dayIndex(ev.date)) return false;
-    const orig = parseYmd(ev.date);
-    const cur = parseYmd(ds);
-    return orig.m === cur.m && orig.d === cur.d;
-  });
+  return state.events.some((ev) => occursOn(ev, ds));
 }
 
 function hasBirthdayOn(ds) {
@@ -430,15 +506,25 @@ function hasBirthdayOn(ds) {
   });
 }
 
+function pickedDate() {
+  if (editorRepeatKind() === 'once') return editor.date;
+  return nextOccurrenceDate(editorEvent());
+}
+
 function renderPicked() {
-  const lunar = editor.calendar === 'lunar' ? editor.lunar : null;
+  if (!editor) return;
   const isBirth = editor.kind === 'birthday';
-  const showsNext = !!lunar && (editor.repeat || isBirth);
-  const hit = showsNext ? nextLunarOccurrence(lunar) : null;
-  const ds = hit ? hit.date : editor.date;
-  const lunarText = lunar ? lunarLabelOf(ds) : '';
-  const outOfRange = !!lunar && !lunarText;
+  const kind = editorRepeatKind();
+  const lunarMode = editor.calendar === 'lunar';
+  const ds = pickedDate();
   const days = diffFromToday(ds);
+  const lunarText = lunarMode
+    ? kind === 'lunarMonthly' && editor.lunar
+      ? LUNAR_DAYS[editor.lunar.d - 1]
+      : lunarLabelOf(ds)
+    : '';
+  const outOfRange = lunarMode && !lunarText;
+  const rule = isBirth ? '' : repeatLabel(editorEvent());
   let tag;
   if (outOfRange) {
     tag = `超出农历范围（${LUNAR_RANGE_TEXT}）`;
@@ -450,14 +536,14 @@ function renderPicked() {
     tag = '今天 · 就是这天';
     $('#picked').className = 'picked';
   } else if (days > 0) {
-    tag = `倒数日 · ${days} 天`;
+    tag = rule ? `${rule} · 还有 ${days} 天` : `倒数日 · ${days} 天`;
     $('#picked').className = 'picked';
   } else {
-    tag = `纪念日 · ${-days} 天`;
+    tag = rule ? `${rule} · 已过 ${-days} 天` : `纪念日 · ${-days} 天`;
     $('#picked').className = 'picked past';
   }
-  const dateHTML = lunar
-    ? `<span class="picked-date lunar">${outOfRange ? `农历超出 ${LUNAR_RANGE_TEXT}` : `农历${esc(lunarText)}`}<small>公历 ${fullDate(ds)} · 周${WEEK_CN[weekdayOf(ds)]}</small></span>`
+  const dateHTML = lunarMode
+    ? `<span class="picked-date lunar">${outOfRange ? `农历超出 ${LUNAR_RANGE_TEXT}` : kind === 'lunarMonthly' ? `农历每月${esc(lunarText)}` : `农历${esc(lunarText)}`}<small>公历 ${fullDate(ds)} · 周${WEEK_CN[weekdayOf(ds)]}</small></span>`
     : `<span class="picked-date">${fullDate(ds)}<small>周${WEEK_CN[weekdayOf(ds)]}</small></span>`;
   $('#picked').innerHTML = `${dateHTML}
     <span class="picked-tag">${tag}</span>
@@ -493,11 +579,6 @@ function renderChips() {
   }
 }
 
-function renderRepeat() {
-  $('#repeatRow').setAttribute('aria-checked', String(editor.repeat));
-  $('#repeatRow').querySelector('.switch').dataset.on = String(editor.repeat);
-}
-
 function pickDate(ds) {
   editor.date = ds;
   const d = parseYmd(ds);
@@ -531,7 +612,7 @@ function toggleJump(force) {
   if (open) renderJump();
 }
 
-/* 公历 / 农历 切换：切到农历时沿用当前日期对应的农历月日 */
+/* 公历 / 农历 切换：切到农历时沿用当前日期对应的农历月日，并把重复规则换算成农历版本 */
 function setCalendarMode(mode) {
   if (!editor || editor.calendar === mode) return;
   if (mode === 'lunar' && !lunarOfDate(editor.date)) {
@@ -539,20 +620,49 @@ function setCalendarMode(mode) {
     return;
   }
   editor.calendar = mode;
+  const before = editorRepeatKind();
   if (mode === 'lunar') {
     const l = lunarOfDate(editor.date);
     editor.lunar = { m: l.m, d: l.d, leap: l.leap };
     editor.lunarInvalid = false;
     editor.calOpen = true;
+    if (editor.kind !== 'birthday') {
+      if (editor.repeat === 'monthly') editor.repeat = 'lunarMonthly';
+      else if (editor.repeat !== 'once' && editor.repeat !== 'lunarMonthly') editor.repeat = 'lunarYearly';
+    }
   } else {
     editor.lunar = null;
     editor.lunarInvalid = false;
+    if (editor.repeat === 'lunarMonthly') editor.repeat = 'monthly';
+    else if (editor.repeat === 'lunarYearly') editor.repeat = 'yearly';
   }
+  if (editorRepeatKind() !== before && editor.kind !== 'birthday') {
+    toast(editorRepeatKind() === 'lunarMonthly' ? '已改为每月农历重复' : '已改为每年农历重复');
+  }
+  if (mode === 'lunar' && editorRepeatKind() === 'lunarMonthly') syncLunarDate();
   renderEditor();
 }
 
-/* 选了农历月 / 日 / 闰月后，换算成下一次的公历日期 */
+/* 选了农历月 / 日 / 闰月后，换算成下一次的公历日期（每月农历只取“初几”） */
 function syncLunarDate() {
+  if (!editor || !editor.lunar) return;
+  if (editorRepeatKind() === 'lunarMonthly') {
+    const idx = nextLunarMonthlyFrom(editor.lunar.d, dayIndex(todayStr()));
+    editor.lunarInvalid = idx == null;
+    if (idx == null) {
+      renderLunarPanel();
+      $('#lunarNote').textContent = `所选农历已超出可换算范围（${LUNAR_RANGE_TEXT}）。`;
+      return;
+    }
+    editor.date = dayToYmd(idx);
+    const d = parseYmd(editor.date);
+    editor.viewY = d.y;
+    editor.viewM = d.m;
+    renderCalendar();
+    renderPicked();
+    renderLunarPanel();
+    return;
+  }
   const hit = nextLunarOccurrence(editor.lunar);
   if (!hit) {
     editor.lunarInvalid = true;
@@ -587,7 +697,7 @@ function saveEditor() {
     $('#evName').focus();
     return;
   }
-  if (editor.calendar === 'lunar' && (editor.lunarInvalid || !lunarOfDate(editor.date))) {
+  if (editor.calendar === 'lunar' && (editor.lunarInvalid || (editorRepeatKind() !== 'lunarMonthly' && !lunarOfDate(editor.date)))) {
     toast(`农历日期超出可换算范围（${LUNAR_RANGE_TEXT}）`);
     return;
   }
@@ -597,15 +707,20 @@ function saveEditor() {
   }
   const cat1Exists = state.cats.some((c) => c.id === editor.cat1 && !c.parent);
   const cat2Exists = state.cats.some((c) => c.id === editor.cat2 && c.parent === editor.cat1);
+  const repeat = editorRepeatKind();
+  const lunarMonthly = repeat === 'lunarMonthly';
   const payload = {
     id: editor.id || uid('e_'),
     name: name.slice(0, 24),
     date: editor.date,
     time: isClockTime($('#evTime').value) ? $('#evTime').value : '',
-    lunar: editor.calendar === 'lunar' && editor.lunar ? { ...editor.lunar } : null,
+    lunar: editor.calendar === 'lunar' && editor.lunar && !lunarMonthly ? { ...editor.lunar } : null,
+    lunarDay: lunarMonthly && editor.lunar ? editor.lunar.d : null,
     cat1: cat1Exists ? editor.cat1 : null,
     cat2: cat2Exists ? editor.cat2 : null,
-    repeatYearly: !!editor.repeat,
+    repeat,
+    repeatYearly: repeat === 'yearly' || repeat === 'lunarYearly',
+    interval: editor.interval,
     note: $('#evNote').value.trim().slice(0, 140),
     reminds: normalizeReminds(editor.reminds),
     createdAt: Date.now()

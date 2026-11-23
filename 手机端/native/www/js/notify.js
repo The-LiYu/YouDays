@@ -100,70 +100,63 @@ async function requestNotificationPermission() {
   return notifPerm === 'granted';
 }
 
-function reminderBody(lead, dateStr) {
-  const { m, d } = parseYmd(dateStr);
-  return lead === 0 ? `就是今天 · ${m}月${d}日` : `还有 ${lead} 天 · ${m}月${d}日`;
+/* 一条提醒对应的触发时间：天数按当天往前推，分钟数按截止时刻往前推 */
+function reminderAt(dateStr, remind, deadline) {
+  const { y, m, d } = parseYmd(dateStr);
+  if (remind.unit === 'min') {
+    if (!isClockTime(deadline)) return NaN;
+    const [hh, mm] = deadline.split(':').map(Number);
+    return new Date(y, m - 1, d, hh, mm, 0, 0).getTime() - remind.n * 60000;
+  }
+  const [hh, mm] = remind.time.split(':').map(Number);
+  return new Date(y, m - 1, d - remind.n, hh, mm, 0, 0).getTime();
 }
 
-/* 计算接下来要发的提醒（纯函数，方便测试） */
+function reminderBody(remind, dateStr, deadline) {
+  const { m, d } = parseYmd(dateStr);
+  if (remind.unit === 'min') {
+    if (remind.n === 0) return `到点了 · ${deadline}`;
+    return `还有 ${remindSpan(remind.n)} · ${deadline}`;
+  }
+  return remind.n === 0 ? `就是今天 · ${m}月${d}日` : `还有 ${remind.n} 天 · ${m}月${d}日`;
+}
+
+/* 计算接下来要发的提醒（纯函数，方便测试）
+   重复日子排接下来两次；单次日子的提醒已经过去就跳过。 */
 function reminderPlan() {
   const now = Date.now();
   const plan = [];
-  const add = (remind, title, dateStr) => {
-    const [hh, mm] = remind.time.split(':').map(Number);
-    const { y, m, d } = parseYmd(dateStr);
-    const at = new Date(y, m - 1, d - remind.lead, hh, mm, 0, 0).getTime();
+  const push = (title, dateStr, remind, deadline) => {
+    const at = reminderAt(dateStr, remind, deadline);
     if (!Number.isFinite(at) || at <= now + 5000) return;
-    plan.push({ title, body: reminderBody(remind.lead, dateStr), at, date: dateStr });
+    plan.push({ title, body: reminderBody(remind, dateStr, deadline), at, date: dateStr });
+  };
+  const addFor = (item, title, deadline) => {
+    const reminds = remindsOf(item);
+    if (!reminds.length) return;
+    const first = nextOccurrenceDate(item);
+    const after = nextOccurrenceDate(item, dayToYmd(dayIndex(first) + 1));
+    reminds.forEach((remind) => {
+      if (remind.unit === 'min' && !isClockTime(deadline)) return;
+      push(title, first, remind, deadline);
+      push(title, after, remind, deadline);
+    });
   };
 
   state.events.forEach((ev) => {
-    const reminds = remindsOf(ev);
-    if (!reminds.length) return;
-    const orig = parseYmd(ev.date);
-    if (ev.repeatYearly && ev.lunar) {
-      const first = nextLunarOccurrence(ev.lunar);
-      if (!first) return;
-      const after = lunarInYear(ev.lunar, first.ly + 1);
-      reminds.forEach((remind) => {
-        add(remind, ev.name, first.date);
-        if (after) add(remind, ev.name, after.date);
-      });
-    } else if (ev.repeatYearly) {
-      const next = nextRepeatDate(ev);
-      const n = parseYmd(next);
-      const after = safeDate(n.y + 1, orig.m, orig.d);
-      reminds.forEach((remind) => {
-        add(remind, ev.name, next);
-        add(remind, ev.name, after);
-      });
-    } else if (diffFromToday(ev.date) >= 0) {
-      reminds.forEach((remind) => add(remind, ev.name, ev.date));
-    }
-  });
-
-  state.birthdays.forEach((b) => {
-    const reminds = remindsOf(b);
-    if (!reminds.length) return;
-    const title = birthTitle(b);
-    const orig = parseYmd(b.date);
-    if (b.lunar) {
-      const first = nextLunarOccurrence(b.lunar);
-      if (!first) return;
-      const after = lunarInYear(b.lunar, first.ly + 1);
-      reminds.forEach((remind) => {
-        add(remind, title, first.date);
-        if (after) add(remind, title, after.date);
+    if (!isRepeating(ev)) {
+      if (diffFromToday(ev.date) < 0) return;
+      remindsOf(ev).forEach((remind) => {
+        if (remind.unit === 'min' && !isClockTime(ev.time)) return;
+        push(ev.name, ev.date, remind, ev.time);
       });
       return;
     }
-    const next = nextRepeatDate({ date: b.date, repeatYearly: true });
-    const n = parseYmd(next);
-    const after = safeDate(n.y + 1, orig.m, orig.d);
-    reminds.forEach((remind) => {
-      add(remind, title, next);
-      add(remind, title, after);
-    });
+    addFor(ev, ev.name, ev.time);
+  });
+
+  state.birthdays.forEach((b) => {
+    addFor({ ...b, repeat: b.lunar ? 'lunarYearly' : 'yearly' }, birthTitle(b), '');
   });
 
   return plan.sort((a, b) => a.at - b.at).slice(0, 100);

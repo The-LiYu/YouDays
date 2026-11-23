@@ -141,21 +141,65 @@ document.addEventListener('click', (event) => {
       break;
     case 'pick-remind': {
       if (!editor) break;
-      const raw = el.dataset.lead;
-      if (raw === '') {
+      const key = el.dataset.key;
+      if (!key) {
         editor.reminds = [];
+        renderRemindChips();
+        break;
+      }
+      const requestPerm = () => {
+        if (notifPerm !== 'granted') requestNotificationPermission();
+      };
+      if (key === 'day:custom') {
+        const isCustom = (r) => r.unit === 'day' && !REMIND_DAY_PRESETS.includes(r.n);
+        if (editor.reminds.some(isCustom)) {
+          editor.reminds = editor.reminds.filter((r) => !isCustom(r));
+        } else {
+          const lastDay = editor.reminds.filter((r) => r.unit === 'day').pop();
+          editor.reminds.push({
+            unit: 'day',
+            n: Math.max(1, Number(editor.customDays) || 14),
+            time: lastDay ? lastDay.time : notify.defaultTime
+          });
+          requestPerm();
+        }
       } else {
-        const lead = Number(raw);
-        const idx = editor.reminds.findIndex((r) => r.lead === lead);
+        const [unit, raw] = key.split(':');
+        const n = Number(raw);
+        const idx = editor.reminds.findIndex((r) => r.unit === unit && r.n === n);
         if (idx > -1) {
           editor.reminds.splice(idx, 1);
         } else {
-          const last = editor.reminds[editor.reminds.length - 1];
-          editor.reminds.push({ lead, time: last ? last.time : notify.defaultTime });
-          if (notifPerm !== 'granted') requestNotificationPermission();
+          if (unit === 'min' && !isClockTime(editor.time)) {
+            toast('先在「截止时刻」填一个时间，分钟级提醒按它计算');
+            break;
+          }
+          const lastDay = editor.reminds.filter((r) => r.unit === 'day').pop();
+          editor.reminds.push(
+            unit === 'min'
+              ? { unit: 'min', n, time: '' }
+              : { unit: 'day', n, time: lastDay ? lastDay.time : notify.defaultTime }
+          );
+          requestPerm();
         }
-        editor.reminds = normalizeReminds(editor.reminds);
       }
+      editor.reminds = normalizeReminds(editor.reminds);
+      renderRemindChips();
+      break;
+    }
+    case 'toggle-at-time': {
+      if (!editor) break;
+      const has = editor.reminds.some((r) => r.unit === 'min' && r.n === 0);
+      if (!has && !isClockTime(editor.time || $('#evTime').value)) {
+        toast('先在「截止时刻」填一个时间，到点提醒按它计算');
+        break;
+      }
+      if (has) editor.reminds = editor.reminds.filter((r) => !(r.unit === 'min' && r.n === 0));
+      else {
+        editor.reminds.push({ unit: 'min', n: 0, time: '' });
+        if (notifPerm !== 'granted') requestNotificationPermission();
+      }
+      editor.reminds = normalizeReminds(editor.reminds);
       renderRemindChips();
       break;
     }
@@ -218,12 +262,30 @@ document.addEventListener('click', (event) => {
       editor.time = '';
       $('#evTime').value = '';
       $('#timeClear').hidden = true;
+      editor.reminds = editor.reminds.filter((r) => r.unit !== 'min');
+      renderRemindChips();
       break;
-    case 'toggle-repeat':
-      editor.repeat = !editor.repeat;
-      renderRepeat();
-      renderPicked();
+    case 'pick-repeat': {
+      if (!editor || editor.kind === 'birthday') break;
+      const kind = el.dataset.repeat;
+      if (!REPEAT_KINDS.includes(kind)) break;
+      editor.repeat = kind;
+      if (kind === 'lunarMonthly' || kind === 'lunarYearly') {
+        if (!editor.lunar) {
+          const l = lunarOfDate(editor.date);
+          if (!l) {
+            toast(`这一天超出农历可换算范围（${LUNAR_RANGE_TEXT}）`);
+            editor.repeat = 'once';
+            renderEditor();
+            break;
+          }
+          editor.lunar = { m: l.m, d: l.d, leap: l.leap };
+        }
+        syncLunarDate();
+      }
+      renderEditor();
       break;
+    }
     case 'pick-cat1':
       if (editor.cat1 === el.dataset.id) {
         editor.cat1 = '';
@@ -421,15 +483,47 @@ $('#evTime').addEventListener('change', () => {
   const value = $('#evTime').value;
   editor.time = isClockTime(value) ? value : '';
   $('#timeClear').hidden = !editor.time;
+  if (!editor.time && editor.reminds.some((r) => r.unit === 'min')) {
+    editor.reminds = editor.reminds.filter((r) => r.unit !== 'min');
+    toast('已清除截止时刻，按时刻的提醒也一并移除');
+  }
+  renderRemindChips();
+});
+
+$('#intervalInput').addEventListener('input', () => {
+  if (!editor || editor.repeat !== 'interval') return;
+  const input = $('#intervalInput');
+  const n = Math.round(Number(input.value));
+  if (!Number.isFinite(n) || n < 1) return;
+  editor.interval = Math.min(3650, n);
+  renderRepeat();
+  renderPicked();
 });
 
 $('#remindTimes').addEventListener('change', (event) => {
-  const input = event.target.closest('input[type="time"]');
+  const input = event.target.closest('input');
   if (!input || !editor) return;
-  const item = editor.reminds.find((r) => r.lead === Number(input.dataset.lead));
+  const key = input.dataset.key;
+  const item = editor.reminds.find((r) => `${r.unit}:${r.n}` === key);
   if (!item) return;
-  const value = input.value;
-  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) item.time = value;
+  if (input.classList.contains('remind-days')) {
+    const n = Math.round(Number(input.value));
+    if (!Number.isFinite(n) || n < 1 || n > 3650) {
+      input.value = item.n;
+      return;
+    }
+    if (editor.reminds.some((r) => r !== item && r.unit === 'day' && r.n === n)) {
+      toast('已经有一条相同的提前天数');
+      input.value = item.n;
+      return;
+    }
+    item.n = n;
+    editor.customDays = n;
+    editor.reminds = normalizeReminds(editor.reminds);
+    renderRemindChips();
+    return;
+  }
+  if (isClockTime(input.value)) item.time = input.value;
   else input.value = item.time;
 });
 
