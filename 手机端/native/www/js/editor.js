@@ -36,6 +36,7 @@ function startEditor(target, kind, preset) {
     note: !isBirth && target ? target.note : '',
     calendar: lunar ? 'lunar' : 'solar',
     lunar,
+    birthYear: isBirth && target && target.birthYear ? target.birthYear : '',
     reminds: target
       ? normalizeReminds(target.reminds, target.remind)
       : notify.enabled && notifPerm === 'granted'
@@ -55,6 +56,14 @@ function startEditor(target, kind, preset) {
   $('#evTime').value = editor.time;
   $('#timeClear').hidden = !editor.time;
   $('#timeField').hidden = isBirth;
+  $('#birthYearField').hidden = !isBirth;
+  const thisYear = Number(todayStr().slice(0, 4));
+  $('#birthYear').max = String(thisYear);
+  $('#birthYear').value = isBirth ? editor.birthYear || '' : '';
+  $('#birthYearClear').hidden = !editor.birthYear;
+  $('#birthYearNote').textContent = isBirth && editor.calendar === 'lunar'
+    ? `农历生日请填农历出生年份，周岁也按农历年计算（1900–${thisYear}）。`
+    : `不填也能正常倒数，只是不显示周岁（1900–${thisYear}）。`;
   $('#fieldCat1').hidden = isBirth;
   $('#repeatField').hidden = isBirth;
   $('#birthRepeat').hidden = !isBirth;
@@ -92,7 +101,7 @@ function renderEditor() {
 /* 编辑器底部提示：随日期与模式变化，明确边界行为 */
 function editorHintText() {
   if (!editor) return '';
-  if (editor.kind === 'birthday') return '生日只需要名字和日子，每年自动倒数。';
+  if (editor.kind === 'birthday') return '生日只需要名字和日子；填上出生年份后才会显示周岁。';
   const d = parseYmd(editor.date);
   if (editor.calendar === 'lunar' && editor.repeat === 'lunarMonthly') {
     const day = editor.lunar ? editor.lunar.d : 1;
@@ -207,7 +216,15 @@ function birthPreviewText() {
   const name = $('#evName').value.trim();
   if (!name) return '输入名字后自动生成「xx的生日」';
   const title = /的生日$/.test(name) ? name : `${name}的生日`;
-  return `将显示为「${title}」`;
+  const year = Number($('#birthYear').value);
+  if (!Number.isInteger(year) || year < 1900) return `将显示为「${title}」 · 未填出生年份，不显示周岁`;
+  const info = birthdayInfo({
+    date: editor.date,
+    lunar: editor.calendar === 'lunar' ? editor.lunar : null,
+    birthYear: year
+  });
+  const age = birthAgeText({ date: editor.date, lunar: editor.calendar === 'lunar' ? editor.lunar : null, birthYear: year }, info);
+  return `将显示为「${title}」${age ? ` · ${age}` : ''}`;
 }
 
 function renderBirthPreview() {
@@ -225,6 +242,12 @@ function renderCalWrap() {
   $('#modeSolar').setAttribute('aria-pressed', String(!lunarMode));
   $('#modeLunar').classList.toggle('on', lunarMode);
   $('#modeLunar').setAttribute('aria-pressed', String(lunarMode));
+  if (editor.kind === 'birthday') {
+    const thisYear = Number(todayStr().slice(0, 4));
+    $('#birthYearNote').textContent = lunarMode
+      ? `农历生日请填农历出生年份，周岁也按农历年计算（1900–${thisYear}）。`
+      : `不填也能正常倒数，只是不显示周岁（1900–${thisYear}）。`;
+  }
   renderLunarPanel();
 }
 
@@ -702,6 +725,14 @@ function saveEditor() {
     return;
   }
   if (isBirth) {
+    const rawYear = $('#birthYear').value.trim();
+    const thisYear = Number(todayStr().slice(0, 4));
+    if (rawYear && (!/^\d{4}$/.test(rawYear) || Number(rawYear) < 1900 || Number(rawYear) > thisYear)) {
+      toast(`出生年份请填 1900–${thisYear}`);
+      $('#birthYear').focus();
+      return;
+    }
+    editor.birthYear = rawYear ? Number(rawYear) : null;
     saveBirthday(name);
     return;
   }
@@ -756,6 +787,7 @@ function saveBirthday(name) {
     name: name.replace(/的生日$/, '').slice(0, 20),
     date: editor.date,
     lunar: editor.calendar === 'lunar' && editor.lunar ? { ...editor.lunar } : null,
+    birthYear: editor.birthYear || null,
     reminds: normalizeReminds(editor.reminds),
     createdAt: Date.now()
   };

@@ -339,6 +339,13 @@ document.addEventListener('click', (event) => {
       editor.reminds = editor.reminds.filter((r) => r.unit !== 'min');
       renderRemindChips();
       break;
+    case 'clear-birth-year':
+      if (!editor || editor.kind !== 'birthday') break;
+      editor.birthYear = null;
+      $('#birthYear').value = '';
+      $('#birthYearClear').hidden = true;
+      renderBirthPreview();
+      break;
     case 'pick-repeat': {
       if (!editor || editor.kind === 'birthday') break;
       const kind = el.dataset.repeat;
@@ -518,6 +525,14 @@ $('#evName').addEventListener('keydown', (event) => {
 });
 
 $('#evName').addEventListener('input', () => {
+  renderBirthPreview();
+});
+
+$('#birthYear').addEventListener('input', () => {
+  if (!editor || editor.kind !== 'birthday') return;
+  const raw = $('#birthYear').value.trim();
+  editor.birthYear = raw ? Number(raw) : null;
+  $('#birthYearClear').hidden = !raw;
   renderBirthPreview();
 });
 

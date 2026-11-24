@@ -622,9 +622,14 @@ function birthdayInfo(b) {
 
 function birthAgeText(b, info) {
   if (!info || !info.next) return '';
-  const birth = parseYmd(b.date);
-  const age = parseYmd(info.next).y - birth.y;
-  if (!Number.isFinite(age)) return '';
+  const birthYear = Number(b.birthYear);
+  if (!Number.isInteger(birthYear) || birthYear < 1900) return '';
+  const next = parseYmd(info.next);
+  /* 农历生日按农历年计算，避免农历新年与公历年错位 */
+  const lunarNext = b.lunar ? lunarOfDate(info.next) : null;
+  const atYear = b.lunar && lunarNext ? lunarNext.ly : next.y;
+  const age = atYear - birthYear;
+  if (!Number.isFinite(age) || age < 0) return '';
   if (age < 1) return '未满 1 岁';
   return `满 ${age} 岁`;
 }
@@ -711,13 +716,14 @@ function renderBirth() {
     host.innerHTML = emptyBirthHTML();
     return;
   }
+  const noYear = list.filter(({ b }) => !b.birthYear).length;
   host.innerHTML = `${birthHeroHTML(list[0])}
     <div class="section-head">
       <h2>全部生日<span class="sub">共 ${list.length} 个</span></h2>
       <div class="section-actions"><button class="link-btn" data-act="new-birthday">添加生日</button></div>
     </div>
     <div class="birth-list">${list.map(({ b, info }) => birthRowHTML(b, info)).join('')}</div>
-    <p class="page-note">生日每年自动重复，按还有多少天从近到远排列。</p>`;
+    <p class="page-note">生日每年自动重复，按还有多少天从近到远排列。${noYear ? `<br>还有 ${noYear} 个生日没填出生年份，点开补上就能显示周岁。` : ''}</p>`;
 }
 
 /* ---------------------------- 待办页 ---------------------------- */

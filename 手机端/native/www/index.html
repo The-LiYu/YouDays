@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#F6F2EB">
-<meta name="app-version" content="1.5.0">
+<meta name="app-version" content="1.5.1">
 <meta name="format-detection" content="telephone=no">
 <title>优日</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -150,6 +150,15 @@
         <p class="birth-preview" id="birthPreview" hidden></p>
       </div>
 
+      <div class="field" id="birthYearField" hidden>
+        <label for="birthYear">出生年份 <span class="hint">可选 · 用于计算周岁</span></label>
+        <div class="time-row">
+          <input id="birthYear" type="number" inputmode="numeric" min="1900" step="1" placeholder="如 1990">
+          <button type="button" class="link time-clear" data-act="clear-birth-year" id="birthYearClear" hidden>清除</button>
+        </div>
+        <p class="field-note" id="birthYearNote">不填也能正常倒数，只是不显示周岁。</p>
+      </div>
+
       <div class="field" id="timeField">
         <label for="evTime">截止时刻 <span class="hint">可选</span></label>
         <div class="time-row">
@@ -288,7 +297,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.2h4.6M14.4 7.2H20"/><circle cx="11.5" cy="7.2" r="2.2"/><path d="M4 16.8h4.6M14.4 16.8H20"/><circle cx="11.5" cy="16.8" r="2.2"/></svg>
       </div>
       <h2 id="settingsTitle">设置</h2>
-      <p id="settingsVersion">优日 1.5.0</p>
+      <p id="settingsVersion">优日 1.5.1</p>
     </header>
     <div class="sheet-scroll">
       <p class="set-group-title">备份与迁移</p>
@@ -353,7 +362,7 @@
       <div class="set-group">
         <div class="set-row static">
           <span class="set-main"><b>版本</b></span>
-          <span class="set-value" id="settingsVersionValue">1.5.0</span>
+          <span class="set-value" id="settingsVersionValue">1.5.1</span>
         </div>
         <div class="set-row static">
           <span class="set-main"><b>数据存在哪里</b><small>只保存在本机；只有你主动开启坚果云同步时，才会把快照传到自己的网盘。</small></span>

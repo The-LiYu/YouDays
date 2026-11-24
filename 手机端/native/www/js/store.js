@@ -156,11 +156,14 @@ function normalizeEvent(ev) {
 
 function normalizeBirthday(b) {
   const reminds = normalizeReminds(b.reminds, b.remind);
+  const thisYear = Number(todayStr().slice(0, 4));
+  const birthYear = Number(b.birthYear);
   return {
     id: b.id || uid('b_'),
     name: String(b.name || '').slice(0, 20),
     date: b.date,
     lunar: normalizeLunar(b.lunar),
+    birthYear: Number.isInteger(birthYear) && birthYear >= 1900 && birthYear <= thisYear ? birthYear : null,
     remind: reminds[0] || null,
     reminds,
     createdAt: b.createdAt || Date.now()
@@ -306,19 +309,20 @@ function demoState() {
   add('搬进新家', -40, '生活', '', { note: '那天下了小雨' });
   add('毕业典礼', -380, '成长', '里程碑', {});
   add('第一次看雪山', -800, '生活', '旅行', {});
-  const birth = (name, date, remind = null, lunar = null) =>
+  const birth = (name, date, remind = null, lunar = null, birthYear = null) =>
     s.birthdays.push({
       id: uid('b_'),
       name,
       date: lunar ? lunarDate(lunar, date) : date,
       lunar,
+      birthYear,
       remind,
       reminds: remind ? [remind] : [],
       createdAt: Date.now()
     });
-  birth('小满', '1996-11-02', { unit: 'day', n: 1, time: '09:00' });
-  birth('妈妈', '1971-12-18', { unit: 'day', n: 3, time: '20:00' }, { m: 12, d: 8, leap: false });
-  birth('阿哲', '1998-03-09');
+  birth('小满', '1996-11-02', { unit: 'day', n: 1, time: '09:00' }, null, 1996);
+  birth('妈妈', '1971-12-18', { unit: 'day', n: 3, time: '20:00' }, { m: 12, d: 8, leap: false }, 1971);
+  birth('阿哲', '1998-03-09', null, null, 1998);
   const todo = (text, done = false, ago = 0) =>
     s.todos.push({ id: uid('t_'), text, done, createdAt: Date.now() - (ago + 3600000) * 3, doneAt: done ? Date.now() - ago : 0 });
   todo('给相机充电', false, 1);

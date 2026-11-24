@@ -918,9 +918,10 @@ await evaluate(`(() => {
       })()
     ],
     birthdays: [
-      { id: 'b1', name: '林小满', date: '1996-11-02', remind: { lead: 7, time: '08:15' }, createdAt: 1 },
-      { id: 'b2', name: '妈妈', date: '1971-12-18', createdAt: 2 },
-      { id: 'b3', name: '外婆', date: '2026-01-26', lunar: { m: 12, d: 8, leap: false }, remind: { lead: 1, time: '08:00' }, createdAt: 3 }
+      { id: 'b1', name: '林小满', date: '1996-11-02', birthYear: 1996, remind: { lead: 7, time: '08:15' }, createdAt: 1 },
+      { id: 'b2', name: '妈妈', date: '1971-12-18', birthYear: 1971, createdAt: 2 },
+      { id: 'b3', name: '外婆', date: '2026-01-26', lunar: { m: 12, d: 8, leap: false }, birthYear: 1971, remind: { lead: 1, time: '08:00' }, createdAt: 3 },
+      { id: 'b4', name: '小姨', date: '1990-05-20', createdAt: 4 }
     ],
     todos: [
       { id: 't1', text: '买牛奶', done: false, createdAt: 2 },
@@ -1056,6 +1057,25 @@ results.lunarBirthRow = await evaluate(`(() => {
   const row = [...document.querySelectorAll('.birth-row')].find((r) => r.textContent.includes('外婆'));
   return row ? row.querySelector('.birth-main small').textContent : null;
 })()`);
+results.birthAges = await evaluate(`(() => {
+  const rows = [...document.querySelectorAll('.birth-row')];
+  const pick = (name) => rows.find((r) => r.textContent.includes(name))?.querySelector('.birth-main small').textContent || '';
+  const noYear = pick('小姨');\n  return { mom: pick('妈妈'), zhe: pick('阿哲'), man: pick('小满'), noYear, noYearHasAge: /满/.test(noYear) };
+})()`);
+await evaluate("openBirthdayEditor(state.birthdays.find((b) => b.name === '林小满'))");
+await sleep(200);
+results.birthYearEditor = await evaluate(`(() => {
+  const field = document.querySelector('#birthYearField');
+  const input = document.querySelector('#birthYear');
+  const before = document.querySelector('#birthPreview').textContent;
+  const valueBefore = input.value;
+  input.value = '1990';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const after = document.querySelector('#birthPreview').textContent;
+  return { visible: !field.hidden, valueBefore, before, after };
+})()`);
+await evaluate("closeEditor()");
+await sleep(200);
 results.lunarBirthNext = await evaluate("birthdayInfo(state.birthdays.find((b) => b.id === 'b3')).next");
 results.lunarBirthRemindDates = await evaluate("reminderPlan().filter((x) => x.title === '外婆的生日').map((x) => x.date)");
 results.birthRemindMatch = await evaluate(`(() => {
@@ -1076,6 +1096,7 @@ results.multiRemindDetail = await evaluate(`(() => {
   return text;
 })()`);
 
+await evaluate("window.__birthEditId = document.querySelector('.birth-row').dataset.id");
 await evaluate("document.querySelector('.birth-row').click()");
 await sleep(450);
 results.birthEditTitle = await evaluate("document.querySelector('#editorTitle')?.textContent");
@@ -1084,10 +1105,14 @@ await evaluate(`(() => {
   const input = document.querySelector('#evName');
   input.value = '小满';
   input.dispatchEvent(new Event('input', { bubbles: true }));
+  const year = document.querySelector('#birthYear');
+  year.value = '1980';
+  year.dispatchEvent(new Event('input', { bubbles: true }));
   document.querySelector('#saveBtn').click();
 })()`);
 await sleep(600);
 results.birthEdited = await evaluate("[...document.querySelectorAll('.birth-main b')].some((e) => e.textContent.includes('小满的生日'))");
+results.birthYearSaved = await evaluate("JSON.parse(localStorage.getItem('youri.state.v1')).birthdays.find((x) => x.id === window.__birthEditId)?.birthYear === 1980");
 results.birthRemindKept = await evaluate(`(() => {
   const s = JSON.parse(localStorage.getItem('youri.state.v1'));
   const b = s.birthdays.find((x) => x.id === 'b1');
