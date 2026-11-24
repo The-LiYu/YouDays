@@ -88,6 +88,125 @@ function moveCatOrder(id, dir) {
   renderHome();
 }
 
+/* 排序模式：长按日子可拖动换位，拖进别的文件夹会同时改 cat1 / cat2（T26） */
+let eventPress = null;
+let eventPressTimer = 0;
+let eventDrag = null;
+
+/* 找鼠标下方的落点容器；落在文件夹标题或空白处就归入该文件夹自己的列表 */
+function eventDropBox(x, y) {
+  const under = document.elementFromPoint(x, y);
+  if (!under || !under.closest('#homeList')) return null;
+  const box = under.closest('.events[data-cat1]');
+  if (box) return box;
+  const place = under.closest('.subfolder, .folder');
+  if (!place) return null;
+  const scope = place.classList.contains('subfolder')
+    ? ':scope > .folder-body > .folder-inner > .events[data-cat1]'
+    : ':scope > .folder-body > .folder-inner > .folder-pad > .events[data-cat1]';
+  return place.querySelector(scope);
+}
+
+function placeEventRow(row, box, y) {
+  let before = null;
+  for (const el of box.querySelectorAll(':scope > .event')) {
+    if (el === row) continue;
+    const rect = el.getBoundingClientRect();
+    if (y < rect.top + rect.height / 2) {
+      before = el;
+      break;
+    }
+  }
+  box.insertBefore(row, before);
+}
+
+/* 松手后按 DOM 的最终顺序写回分类与 order，跨文件夹移动也一起落库 */
+function commitEventLayout() {
+  let index = 0;
+  document.querySelectorAll('#homeList .events[data-cat1]').forEach((box) => {
+    const cat1 = box.dataset.cat1 || null;
+    const cat2 = box.dataset.cat2 || null;
+    box.querySelectorAll(':scope > .event').forEach((el) => {
+      const ev = state.events.find((e) => e.id === el.dataset.id);
+      if (!ev) return;
+      ev.cat1 = cat1;
+      ev.cat2 = cat2;
+      ev.order = index;
+      index += 1;
+    });
+  });
+}
+
+function endEventPress() {
+  window.clearTimeout(eventPressTimer);
+  if (eventDrag) {
+    const drag = eventDrag;
+    eventDrag = null;
+    drag.row.classList.remove('dragging');
+    document.body.classList.remove('event-dragging');
+    document.querySelectorAll('#homeList .events.drop-hot').forEach((el) => el.classList.remove('drop-hot'));
+    const box = drag.row.closest('.events[data-cat1]');
+    const ev = state.events.find((e) => e.id === drag.id);
+    if (ev && box) {
+      commitEventLayout();
+      if (ev.cat1 !== drag.cat1 || ev.cat2 !== drag.cat2) toast(`已移到 ${catPathOf(ev).text}`);
+      persist({ skipNotify: true });
+      renderHome();
+    }
+  }
+  eventPress = null;
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (!sorting || homeQuery.trim() || homeModeNow() !== 'cat') return;
+  const row = event.target.closest('#homeList .event.sorting');
+  if (!row || event.button > 0) return;
+  if (event.target.closest('.sort-btn')) return;
+  const ev = state.events.find((e) => e.id === row.dataset.id);
+  eventPress = {
+    id: row.dataset.id,
+    row,
+    x: event.clientX,
+    y: event.clientY,
+    cat1: ev ? ev.cat1 || null : null,
+    cat2: ev ? ev.cat2 || null : null
+  };
+  window.clearTimeout(eventPressTimer);
+  eventPressTimer = window.setTimeout(() => {
+    if (!eventPress) return;
+    eventDrag = eventPress;
+    eventPress = null;
+    row.classList.add('dragging');
+    document.body.classList.add('event-dragging');
+    if (navigator.vibrate) navigator.vibrate(12);
+  }, 320);
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (eventDrag) {
+    if (event.cancelable) event.preventDefault();
+    const row = eventDrag.row;
+    if (event.clientY < 96) window.scrollBy(0, -16);
+    else if (event.clientY > window.innerHeight - 140) window.scrollBy(0, 16);
+    const box = eventDropBox(event.clientX, event.clientY);
+    if (box) placeEventRow(row, box, event.clientY);
+    /* 落点高亮：先清掉其他容器，再单独标记当前容器（querySelectorAll 是静态快照，不能直接 toggle） */
+    document.querySelectorAll('#homeList .events.drop-hot').forEach((el) => {
+      if (el !== box) el.classList.remove('drop-hot');
+    });
+    if (box) box.classList.add('drop-hot');
+    return;
+  }
+  if (!eventPress) return;
+  if (Math.abs(event.clientX - eventPress.x) > 10 || Math.abs(event.clientY - eventPress.y) > 10) {
+    window.clearTimeout(eventPressTimer);
+    eventPress = null;
+  }
+});
+
+document.addEventListener('pointerup', endEventPress);
+document.addEventListener('pointercancel', endEventPress);
+
 document.addEventListener('click', (event) => {
   const tab = event.target.closest('.tab');
   if (tab) {
@@ -877,7 +996,7 @@ document.addEventListener('pointercancel', endTodoPress);
 document.addEventListener(
   'touchmove',
   (event) => {
-    if (todoDrag && event.cancelable) event.preventDefault();
+    if ((todoDrag || eventDrag) && event.cancelable) event.preventDefault();
   },
   { passive: false }
 );

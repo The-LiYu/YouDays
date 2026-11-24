@@ -1526,6 +1526,178 @@ results.detailDragSnap = await evaluate(`(async () => {
   return { open, transform };
 })()`);
 
+// 排序模式：长按拖拽（T26）——同组换位 + 跨文件夹改分类
+// 先建一个空分类：此时前面的用例已把分类删光，需要它当跨分类的落点
+await evaluate("document.querySelector('.tab[data-view=\"cats\"]').click()");
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"add-cat1\"]').click()");
+await sleep(450);
+await evaluate(`(() => {
+  const input = document.querySelector('#catName');
+  input.value = '拖拽落点';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('[data-act="cat-save"]').click();
+})()`);
+await sleep(500);
+results.dragNewCat = await evaluate(`(() => {
+  const cat = state.cats.find((c) => c.name === '拖拽落点');
+  return cat ? { id: cat.id, parent: cat.parent || null } : null;
+})()`);
+/* 空分类不会出现在首页，先往里放一个日子，它才成为可见的落点 */
+await evaluate(`(async () => {
+  openEditor(null, { cat1: ${JSON.stringify(results.dragNewCat && results.dragNewCat.id ? results.dragNewCat.id : '')}, cat2: '' });
+  await new Promise((r) => setTimeout(r, 450));
+  const input = document.querySelector('#evName');
+  input.value = '分类里的日子';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('#saveBtn').click();
+})()`);
+await sleep(700);
+await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"home-mode\"][data-mode=\"cat\"]')?.click()");
+await sleep(350);
+await evaluate("document.querySelector('[data-act=\"sort-start\"]').click()");
+await sleep(450);
+results.sortDragReady = await evaluate(`(() => ({
+  sorting: sorting,
+  rows: document.querySelectorAll('#homeList .event.sorting').length,
+  boxes: document.querySelectorAll('#homeList .events[data-cat1]').length,
+  emptyBoxes: document.querySelectorAll('#homeList .events[data-cat1]:empty').length
+}))()`);
+
+results.dragReorder = await evaluate(`(async () => {
+  const boxes = [...document.querySelectorAll('#homeList .events[data-cat1]')]
+    .filter((b) => b.querySelectorAll(':scope > .event').length > 1);
+  if (!boxes.length) return { skipped: 'no multi-row box' };
+  const box = boxes[0];
+  box.scrollIntoView({ block: 'center' });
+  await new Promise((r) => setTimeout(r, 500));
+  const rows = [...box.querySelectorAll(':scope > .event')];
+  const first = rows[0].dataset.id;
+  const second = rows[1].dataset.id;
+  const r = rows[0].getBoundingClientRect();
+  const b = rows[1].getBoundingClientRect();
+  const x = Math.round(r.left + 40);
+  const fire = (target, type, y) => target.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: 21, pointerType: 'touch', button: 0, buttons: 1,
+    clientX: x, clientY: y
+  }));
+  fire(rows[0], 'pointerdown', Math.round(r.top + r.height / 2));
+  await new Promise((res) => setTimeout(res, 430));
+  const lifted = document.querySelectorAll('.event.dragging').length;
+  fire(document, 'pointermove', Math.round(b.top + b.height - 2));
+  await new Promise((res) => setTimeout(res, 60));
+  fire(document, 'pointerup', Math.round(b.top + b.height - 2));
+  await new Promise((res) => setTimeout(res, 450));
+  const fresh = document.querySelector('#homeList .event[data-id="' + first + '"]');
+  const secondEl = document.querySelector('#homeList .event[data-id="' + second + '"]');
+  const firstNow = fresh ? fresh.dataset.id : null;
+  const afterInDom = !!(fresh && secondEl && fresh.parentElement === secondEl.parentElement
+    && (fresh.compareDocumentPosition(secondEl) & Node.DOCUMENT_POSITION_PRECEDING));
+  const stored = JSON.parse(localStorage.getItem('youri.state.v1'));
+  const ev = stored.events.find((e) => e.id === first);
+  const next = stored.events.find((e) => e.id === second);
+  return {
+    lifted,
+    first,
+    second,
+    firstNow,
+    order: ev ? ev.order : null,
+    secondOrder: next ? next.order : null,
+    afterSecond: ev && next ? ev.order > next.order : null,
+    afterInDom,
+    sorting: sorting
+  };
+})()`);
+
+results.dragCrossCat = await evaluate(`(async () => {
+  const targetId = ${JSON.stringify(results.dragNewCat && results.dragNewCat.id ? results.dragNewCat.id : '')};
+  const boxes = [...document.querySelectorAll('#homeList .events[data-cat1]')];
+  const src = boxes.find((b) => b.dataset.cat1 !== targetId && b.querySelectorAll(':scope > .event').length);
+  const target = boxes.find((b) => b.dataset.cat1 === targetId && !b.dataset.cat2);
+  if (!src || !target) return { skipped: 'missing box', src: !!src, target: !!target };
+  const emptyBefore = target.children.length === 0;
+  const row = src.querySelector(':scope > .event');
+  const id = row.dataset.id;
+  window.scrollTo(0, window.scrollY + target.getBoundingClientRect().top - 120);
+  await new Promise((r) => setTimeout(r, 350));
+  const r = row.getBoundingClientRect();
+  const t = target.getBoundingClientRect();
+  if (t.bottom > innerHeight - 60 || r.top < 80) {
+    return { skipped: 'not both visible', target: { top: Math.round(t.top), bottom: Math.round(t.bottom) }, row: Math.round(r.top) };
+  }
+  const x = Math.round(t.left + Math.min(t.width - 20, 120));
+  const y = Math.round(Math.max(t.top + 8, t.bottom - 6));
+  const fire = (el, type, cx, cy) => el.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: 22, pointerType: 'touch', button: 0, buttons: 1,
+    clientX: cx, clientY: cy
+  }));
+  fire(row, 'pointerdown', Math.round(r.left + 40), Math.round(r.top + r.height / 2));
+  await new Promise((res) => setTimeout(res, 430));
+  const lifted = document.querySelectorAll('.event.dragging').length;
+  fire(document, 'pointermove', x, y);
+  await new Promise((res) => setTimeout(res, 60));
+  const hot = document.querySelectorAll('#homeList .events.drop-hot').length;
+  const hit = (() => {
+    const el = document.elementFromPoint(x, y);
+    const b = el && el.closest('.events[data-cat1]');
+    return b ? b.dataset.cat1 || '(none)' : null;
+  })();
+  fire(document, 'pointerup', x, y);
+  await new Promise((res) => setTimeout(res, 450));
+  const stored = JSON.parse(localStorage.getItem('youri.state.v1'));
+  const ev = stored.events.find((e) => e.id === id);
+  const landed = [...document.querySelectorAll('#homeList .events[data-cat1]')]
+    .find((b) => [...b.querySelectorAll(':scope > .event')].some((el) => el.dataset.id === id));
+  return {
+    id,
+    emptyBefore,
+    lifted,
+    hot,
+    hit,
+    from: { cat1: src.dataset.cat1 || null, cat2: src.dataset.cat2 || null },
+    to: { cat1: target.dataset.cat1 || null, cat2: target.dataset.cat2 || null },
+    stored: ev ? { cat1: ev.cat1 || null, cat2: ev.cat2 || null } : null,
+    landedIn: landed ? { cat1: landed.dataset.cat1 || null, cat2: landed.dataset.cat2 || null } : null,
+    toast: document.querySelector('.toast') ? document.querySelector('.toast').textContent.trim() : null
+  };
+})()`);
+
+// 短按（未到长按阈值）不应进入拖拽
+results.dragShortPressNoMove = await evaluate(`(async () => {
+  const row = document.querySelector('#homeList .event.sorting');
+  if (!row) return { skipped: 'no row' };
+  const r = row.getBoundingClientRect();
+  row.dispatchEvent(new PointerEvent('pointerdown', {
+    bubbles: true, cancelable: true, pointerId: 23, pointerType: 'touch', button: 0, buttons: 1,
+    clientX: r.left + 40, clientY: r.top + 20
+  }));
+  await new Promise((res) => setTimeout(res, 120));
+  document.dispatchEvent(new PointerEvent('pointerup', {
+    bubbles: true, cancelable: true, pointerId: 23, pointerType: 'touch', button: 0, buttons: 1,
+    clientX: r.left + 40, clientY: r.top + 20
+  }));
+  await new Promise((res) => setTimeout(res, 300));
+  return { lifted: document.querySelectorAll('.event.dragging').length, sorting: sorting };
+})()`);
+
+const movedId = results.dragCrossCat && results.dragCrossCat.id ? results.dragCrossCat.id : '';
+await evaluate("document.querySelector('[data-act=\"sort-done\"]').click()");
+await sleep(300);
+await reloadAndWait();
+results.dragPersisted = await evaluate(`(() => {
+  const stored = JSON.parse(localStorage.getItem('youri.state.v1'));
+  const ev = ${JSON.stringify(movedId)} ? stored.events.find((e) => e.id === ${JSON.stringify(movedId)}) : null;
+  const row = ${JSON.stringify(movedId)} ? document.querySelector('#homeList .event[data-id="' + ${JSON.stringify(movedId)} + '"]') : null;
+  const box = row ? row.closest('.events[data-cat1]') : null;
+  return {
+    stored: ev ? { cat1: ev.cat1 || null, cat2: ev.cat2 || null } : null,
+    inDom: box ? { cat1: box.dataset.cat1 || null, cat2: box.dataset.cat2 || null } : null,
+    sorting: document.querySelectorAll('.folder-head.sorting').length
+  };
+})()`);
+
 await evaluate("localStorage.clear()");
 
 // 360 宽窄屏：分类标题旁的「+」不挤压标题、不出现横向滚动

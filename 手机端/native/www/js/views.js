@@ -294,8 +294,9 @@ function subfolderHTML(sub, sortMeta) {
   const events = sub.events
     .map((ev, i) => eventHTML(ev, sortMeta ? { first: i === 0, last: i === sub.events.length - 1 } : null))
     .join('');
+  /* 拖拽落点：容器自己记住它对应的 cat1 / cat2，松手后按这里写回 */
   return `<div class="subfolder" data-open="${open}">${head}
-    <div class="folder-body"><div class="folder-inner"><div class="events">${events}</div></div></div>
+    <div class="folder-body"><div class="folder-inner"><div class="events" data-cat1="${sub.cat.parent || ''}" data-cat2="${sub.cat.id}">${events}</div></div></div>
   </div>`;
 }
 
@@ -304,11 +305,12 @@ function groupHTML(group, sortMeta) {
   const name = group.cat ? group.cat.name : '未分类';
   const color = group.cat ? group.cat.color : '#B3A897';
   let inner = '';
-  if (group.own.length) {
+  /* 排序模式下即使没有直属日子也留出空列表，作为拖拽落点 */
+  if (group.own.length || sortMeta) {
     const events = group.own
       .map((ev, i) => eventHTML(ev, sortMeta ? { first: i === 0, last: i === group.own.length - 1 } : null))
       .join('');
-    inner += `<div class="events">${events}</div>`;
+    inner += `<div class="events" data-cat1="${group.cat ? group.cat.id : ''}" data-cat2="">${events}</div>`;
   }
   inner += group.subs
     .map((sub, i) => subfolderHTML(sub, sortMeta ? { first: i === 0, last: i === group.subs.length - 1 } : null))
@@ -538,8 +540,8 @@ function renderHome() {
       <h2>我的日子<span class="sub" id="homeCount">${homeCountText()}</span></h2>
       <div class="section-actions" id="homeActions">${homeActionsHTML()}</div>
     </div>
-    ${sorting ? '<p class="sort-note">点 ↑ ↓ 调整文件夹和日子的顺序，完成后自动保存。</p>' : homeToolsHTML()}
-    <div id="homeList">${renderHomeList()}</div>`;
+    ${sorting ? '<p class="sort-note">长按日子拖到想要的位置；拖进别的文件夹会同时改分类。↑ ↓ 可微调，完成后自动保存。</p>' : homeToolsHTML()}
+    <div id="homeList"${sorting ? ' class="sort-mode"' : ''}>${renderHomeList()}</div>`;
 }
 
 function updateToggleAllLabel() {

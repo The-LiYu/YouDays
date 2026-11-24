@@ -768,6 +768,50 @@ svg {
   display: none;
 }
 
+/* 排序模式：长按拖拽。被拖的那一行浮起来，其他列表是落点 */
+.event.sorting {
+  position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.event.dragging {
+  z-index: 4;
+  pointer-events: none;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 12px 26px rgba(72, 48, 28, 0.18), 0 1px 4px rgba(72, 48, 28, 0.1);
+}
+
+body.event-dragging {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}
+
+.events.drop-hot {
+  border-radius: 10px;
+  background: var(--accent-soft);
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 7px;
+}
+
+.sort-mode .events:empty {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.sort-mode .events:empty::after {
+  content: '拖到这里';
+}
+
 /* ---------------- folders ---------------- */
 .folder {
   background: var(--surface);
@@ -3907,8 +3951,22 @@ html[data-theme="dark"] .mini-btn.del:active {
 }
 
 html[data-theme="dark"] .birth-row:active,
-html[data-theme="dark"] .todo-row.dragging {
+html[data-theme="dark"] .todo-row.dragging,
+html[data-theme="dark"] .event.dragging {
   background: #2a241d;
+}
+
+html[data-theme="dark"] .event.dragging {
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme="dark"] .sort-btn:disabled {
+  color: #6b6156;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .events.drop-hot {
+  background: rgba(224, 122, 95, 0.12);
 }
 
 html[data-theme="dark"] .todo-tag.late {
