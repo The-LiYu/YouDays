@@ -774,19 +774,26 @@ function saveBirthday(name) {
 }
 
 async function deleteBirthday(id) {
-  const b = state.birthdays.find((x) => x.id === id);
-  if (!b) return;
+  const index = state.birthdays.findIndex((x) => x.id === id);
+  if (index < 0) return;
+  const b = state.birthdays[index];
   const ok = await askConfirm({
     title: '删除这个生日？',
-    text: `「${birthTitle(b)}」将被永久删除，无法恢复。`,
+    text: `「${birthTitle(b)}」将被删除，5 秒内可以撤销。`,
     okText: '删除'
   });
   if (!ok) return;
-  state.birthdays = state.birthdays.filter((x) => x.id !== id);
+  state.birthdays.splice(index, 1);
   persist();
   closeEditor();
   renderAll();
-  toast('已删除');
+  toastUndo(`已删除「${birthTitle(b)}」`, () => {
+    state.birthdays.splice(Math.min(index, state.birthdays.length), 0, b);
+    persist();
+    renderAll();
+    if (view !== 'birth') switchView('birth');
+    toast('已撤销');
+  });
 }
 
 /* ---------------------------- 分类编辑 ---------------------------- */
@@ -857,13 +864,18 @@ async function removeCategory(id) {
   if (!cat) return;
   const isLv1 = !cat.parent;
   const removed = new Set([id, ...state.cats.filter((c) => c.parent === id).map((c) => c.id)]);
-  const affected = state.events.filter((e) => removed.has(e.cat1) || removed.has(e.cat2)).length;
+  const affectedCount = state.events.filter((e) => removed.has(e.cat1) || removed.has(e.cat2)).length;
   const parentCat = cat.parent ? state.cats.find((c) => c.id === cat.parent) : null;
   const text = isLv1
-    ? `「${cat.name}」和它下面的二级分类会一起删除，${affected} 个日子将移到未分类。`
-    : `「${cat.name}」会被删除，${affected} 个日子会留在「${parentCat ? parentCat.name : '原分类'}」里。`;
+    ? `「${cat.name}」和它下面的二级分类会一起删除，${affectedCount} 个日子将移到未分类。5 秒内可以撤销。`
+    : `「${cat.name}」会被删除，${affectedCount} 个日子会留在「${parentCat ? parentCat.name : '原分类'}」里。5 秒内可以撤销。`;
   const ok = await askConfirm({ title: '删除分类', text, okText: '删除' });
   if (!ok) return;
+
+  /* 撤销需要还原被删的分类、事件的归属和折叠状态，先留一份快照 */
+  const catsSnapshot = state.cats;
+  const collapsedSnapshot = { ...state.collapsed };
+  const eventLinks = state.events.map((ev) => ({ ev, cat1: ev.cat1, cat2: ev.cat2 }));
 
   state.cats = state.cats.filter((c) => !removed.has(c.id));
   state.events.forEach((ev) => {
@@ -878,7 +890,17 @@ async function removeCategory(id) {
   if (catDraft && catDraft.id === id) closeCatModal();
   persist({ skipNotify: true });
   renderAll();
-  toast('分类已删除');
+  toastUndo(`已删除分类「${cat.name}」`, () => {
+    state.cats = catsSnapshot;
+    eventLinks.forEach(({ ev, cat1, cat2 }) => {
+      ev.cat1 = cat1;
+      ev.cat2 = cat2;
+    });
+    state.collapsed = collapsedSnapshot;
+    persist({ skipNotify: true });
+    renderAll();
+    toast('已撤销');
+  });
 }
 
 /* ---------------------------- 确认框 ---------------------------- */
@@ -902,18 +924,25 @@ function resolveConfirm(value) {
 }
 
 async function deleteEvent(id) {
-  const ev = state.events.find((e) => e.id === id);
-  if (!ev) return;
+  const index = state.events.findIndex((e) => e.id === id);
+  if (index < 0) return;
+  const ev = state.events[index];
   const ok = await askConfirm({
     title: '删除这个日子？',
-    text: `「${ev.name}」将被永久删除，无法恢复。`,
+    text: `「${ev.name}」将被删除，5 秒内可以撤销。`,
     okText: '删除'
   });
   if (!ok) return;
-  state.events = state.events.filter((e) => e.id !== id);
+  state.events.splice(index, 1);
   persist();
   closeDetail();
   renderAll();
-  toast('已删除');
+  toastUndo(`已删除「${ev.name}」`, () => {
+    state.events.splice(Math.min(index, state.events.length), 0, ev);
+    persist();
+    renderAll();
+    if (view !== 'home') switchView('home');
+    toast('已撤销');
+  });
 }
 

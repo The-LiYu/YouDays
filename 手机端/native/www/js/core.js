@@ -8,6 +8,8 @@
 const STORAGE_KEY = 'youri.state.v1';
 const NOTIFY_KEY = 'youri.notify.v1';
 const REMIND_CHANNEL = 'youri-reminders';
+/* 版本号只写在 index.html 的 meta 里，设置页优先读原生 App.getInfo()，拿不到时用它 */
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '1.4.1';
 const REMIND_LEADS = [0, 1, 3, 7];
 const DAY = 86400000;
 const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
@@ -23,6 +25,7 @@ const ICONS = {
   bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18.5h5"/><path d="M12 4.2a5.3 5.3 0 0 0-5.3 5.3c0 4-1.5 5.4-2.1 6.2-.3.4 0 .9.5.9h13.8c.5 0 .8-.5.5-.9-.6-.8-2.1-2.2-2.1-6.2A5.3 5.3 0 0 0 12 4.2Z"/></svg>',
   bellMini: '<svg class="remind-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 18.5h5"/><path d="M12 4.2a5.3 5.3 0 0 0-5.3 5.3c0 4-1.5 5.4-2.1 6.2-.3.4 0 .9.5.9h13.8c.5 0 .8-.5.5-.9-.6-.8-2.1-2.2-2.1-6.2A5.3 5.3 0 0 0 12 4.2Z"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10v3Z"/><path d="m14.5 7.5 2 2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.2h4.6M14.4 7.2H20"/><circle cx="11.5" cy="7.2" r="2.2"/><path d="M4 16.8h4.6M14.4 16.8H20"/><circle cx="11.5" cy="16.8" r="2.2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15"/><path d="M9.5 7V4.8h5V7"/><path d="M6.5 7l.8 12.2h9.4L17.5 7"/><path d="M10.2 10.5v5.4M13.8 10.5v5.4"/></svg>'
 };
 

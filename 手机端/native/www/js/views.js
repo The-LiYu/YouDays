@@ -10,9 +10,52 @@ let editor = null;
 let catDraft = null;
 let confirmResolver = null;
 let toastTimer = 0;
+let toastHandler = null;
 
 function syncLock() {
   document.body.classList.toggle('locked', layerStack.length > 0);
+}
+
+function hideToast() {
+  const el = $('#toast');
+  if (!el) return;
+  window.clearTimeout(toastTimer);
+  el.classList.remove('show');
+  toastHandler = null;
+}
+
+/* 普通提示 1.9 秒；带「撤销」的提示留 5 秒，方便误删后马上恢复 */
+function showToast(message, actionLabel, handler, ttl) {
+  const el = $('#toast');
+  if (!el) return;
+  const text = el.querySelector('.toast-text') || el;
+  const action = el.querySelector('.toast-act');
+  text.textContent = message;
+  toastHandler = typeof handler === 'function' ? handler : null;
+  if (action) {
+    action.hidden = !toastHandler;
+    action.onclick = null;
+    if (toastHandler) {
+      action.textContent = actionLabel || '撤销';
+      action.onclick = (event) => {
+        event.stopPropagation();
+        const fn = toastHandler;
+        hideToast();
+        if (fn) fn();
+      };
+    }
+  }
+  el.classList.add('show');
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(hideToast, ttl || 1900);
+}
+
+function toast(message) {
+  showToast(message, '', null, 1900);
+}
+
+function toastUndo(message, handler) {
+  showToast(message, '撤销', handler, 5000);
 }
 
 function openLayer(el) {
@@ -33,14 +76,6 @@ function closeLayer(el) {
   window.setTimeout(() => {
     if (!el.classList.contains('open') && !layerStack.includes(el)) el.hidden = true;
   }, 280);
-}
-
-function toast(message) {
-  const el = $('#toast');
-  el.textContent = message;
-  el.classList.add('show');
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove('show'), 1900);
 }
 
 function blurActive() {
@@ -323,13 +358,9 @@ function renderTopbar() {
   const title = $('#pageTitle');
   const sub = $('#pageSub');
   const actions = $('#topActions');
-  const syncButton = `<button class="round-btn sync-btn" data-act="open-sync" data-sync="${syncState()}" aria-label="同步与备份">
-    ${ICONS.cloud}
+  const settingsButton = `<button class="round-btn sync-btn settings-btn" data-act="open-settings" data-sync="${syncState()}" aria-label="设置、备份与提醒">
+    ${ICONS.gear}
     <i class="sync-dot" aria-hidden="true"></i>
-  </button>`;
-  const bellButton = `<button class="round-btn remind-btn" data-act="open-remind" data-on="${notify.enabled && notifPerm === 'granted'}" aria-label="提醒设置">
-    ${ICONS.bell}
-    <i class="bell-dot" aria-hidden="true"></i>
   </button>`;
   if (view === 'home') {
     title.textContent = '优日';
@@ -340,23 +371,23 @@ function renderTopbar() {
         ${stats.today ? `<span><i class="today"></i><b>${stats.today}</b>今天</span>` : ''}
         <span><i class="up"></i><b>${stats.up}</b>倒数</span>
         <span><i class="past"></i><b>${stats.past}</b>纪念</span>
-      </div>${bellButton}${syncButton}`;
+      </div>${settingsButton}`;
     } else {
-      actions.innerHTML = `${bellButton}${syncButton}`;
+      actions.innerHTML = `${settingsButton}`;
     }
   } else if (view === 'birth') {
     title.textContent = '生日';
     sub.textContent = state.birthdays.length ? `记着 ${state.birthdays.length} 个人的生日` : '记住每个人的生日';
-    actions.innerHTML = `<button class="round-btn" data-act="new-birthday" aria-label="新建生日">${ICONS.plus}</button>${bellButton}${syncButton}`;
+    actions.innerHTML = `<button class="round-btn" data-act="new-birthday" aria-label="新建生日">${ICONS.plus}</button>${settingsButton}`;
   } else if (view === 'todo') {
     const stats = todoStats();
     title.textContent = '待办';
     sub.textContent = stats.open ? `${stats.open} 件待办 · ${stats.done} 件已完成` : '小事也值得记下来';
-    actions.innerHTML = `${bellButton}${syncButton}`;
+    actions.innerHTML = `${settingsButton}`;
   } else {
     title.textContent = '分类';
     sub.textContent = '用文件夹整理你的日子';
-    actions.innerHTML = `<button class="round-btn" data-act="add-cat1" aria-label="新建一级分类">${ICONS.plus}</button>${bellButton}${syncButton}`;
+    actions.innerHTML = `<button class="round-btn" data-act="add-cat1" aria-label="新建一级分类">${ICONS.plus}</button>${settingsButton}`;
   }
 }
 
@@ -589,6 +620,15 @@ function birthdayInfo(b) {
   return { next, days, kind: days === 0 ? 'today' : 'count' };
 }
 
+function birthAgeText(b, info) {
+  if (!info || !info.next) return '';
+  const birth = parseYmd(b.date);
+  const age = parseYmd(info.next).y - birth.y;
+  if (!Number.isFinite(age)) return '';
+  if (age < 1) return '未满 1 岁';
+  return `满 ${age} 岁`;
+}
+
 function birthDateText(b, info) {
   if (b.lunar) {
     const label = lunarLabelOf(info.next);
@@ -620,11 +660,12 @@ function birthRowHTML(b, info) {
     : days === 0
       ? '<span class="n word">今天</span>'
       : `<span class="n">${days}</span><span class="u">天后</span>`;
+  const age = birthAgeText(b, info);
   return `<button class="birth-row" data-act="open-birthday" data-id="${b.id}">
     <span class="birth-avatar" aria-hidden="true">${esc(b.name.slice(0, 1))}</span>
     <span class="birth-main">
       <b>${esc(birthTitle(b))}${remindsOf(b).length ? ICONS.bellMini : ''}</b>
-      <small>${birthDateText(b, info)} · 每年</small>
+      <small>${birthDateText(b, info)}${age ? ` · ${esc(age)}` : ''}</small>
     </span>
     <span class="birth-days${days === 0 ? ' today' : ''}">${count}</span>
   </button>`;
@@ -645,7 +686,7 @@ function birthHeroHTML(pick) {
     <div class="birth-hero-body">
       <div class="birth-hero-info">
         <h2>${esc(birthTitle(b))}</h2>
-        <p>${birthDateText(b, info)} · 每年重复</p>
+        <p>${birthDateText(b, info)} · 每年重复${birthAgeText(b, info) ? ` · ${esc(birthAgeText(b, info))}` : ''}</p>
       </div>
       <div class="birth-hero-count${today ? ' today' : ''}">
         ${countHTML}
@@ -742,18 +783,26 @@ function toggleTodo(id) {
 }
 
 async function deleteTodo(id) {
-  const todo = state.todos.find((t) => t.id === id);
-  if (!todo) return;
+  const index = state.todos.findIndex((t) => t.id === id);
+  if (index < 0) return;
+  const todo = state.todos[index];
   const ok = await askConfirm({
     title: '删除这条待办？',
-    text: `「${todo.text}」将被永久删除。`,
+    text: `「${todo.text}」将被删除，5 秒内可以撤销。`,
     okText: '删除'
   });
   if (!ok) return;
-  state.todos = state.todos.filter((t) => t.id !== id);
+  state.todos.splice(index, 1);
   persist({ skipNotify: true });
   renderTodo();
   renderTopbar();
+  toastUndo(`已删除「${todo.text}」`, () => {
+    state.todos.splice(Math.min(index, state.todos.length), 0, todo);
+    persist({ skipNotify: true });
+    renderTodo();
+    renderTopbar();
+    toast('已撤销');
+  });
 }
 
 async function clearDoneTodos() {

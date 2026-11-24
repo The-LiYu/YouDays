@@ -220,7 +220,7 @@ results.initialEvents = await evaluate("document.querySelectorAll('.event').leng
 results.initialLunar = await evaluate("JSON.parse(localStorage.getItem('youri.state.v1')).events[0].lunar");
 
 // 打开同步
-await evaluate("document.querySelector('[data-act=\"open-sync\"]').click()");
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()"); await sleep(350); await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(450);
 
 // 错误密码
@@ -275,7 +275,7 @@ results.eventsAfterAuto = await evaluate("document.querySelectorAll('.event').le
 results.syncDot = await evaluate("document.querySelector('.sync-btn').dataset.sync");
 
 // 关闭自动备份，删除本地一个日子，再从云端恢复
-await evaluate("document.querySelector('[data-act=\"open-sync\"]').click()");
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()"); await sleep(350); await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(400);
 await evaluate("document.querySelector('[data-act=\"toggle-auto\"]').click()");
 await evaluate("document.querySelector('[data-act=\"sync-close\"]').click()");
@@ -292,7 +292,7 @@ await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(500);
 results.eventsBeforeRestore = await evaluate("document.querySelectorAll('.event').length");
 
-await evaluate("document.querySelector('[data-act=\"open-sync\"]').click()");
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()"); await sleep(350); await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(400);
 await evaluate("document.querySelector('[data-act=\"dav-restore\"]').click()");
 await sleep(700);

@@ -121,6 +121,35 @@ document.addEventListener('click', (event) => {
     case 'open-remind':
       openRemindSheet();
       break;
+    case 'open-settings':
+      openSettingsSheet();
+      break;
+    case 'settings-close':
+      closeSettingsSheet();
+      break;
+    case 'settings-remind':
+      closeSettingsSheet();
+      openRemindSheet();
+      break;
+    case 'settings-sync':
+      closeSettingsSheet();
+      openSyncSheet();
+      break;
+    case 'export-json':
+      exportBackupJson();
+      break;
+    case 'export-ics':
+      exportIcsCalendar();
+      break;
+    case 'import-json':
+      openImportPicker();
+      break;
+    case 'export-close':
+      closeExportLayer();
+      break;
+    case 'export-copy':
+      copyExportText();
+      break;
     case 'remind-close':
       closeRemindSheet();
       break;
@@ -416,6 +445,8 @@ $$('.layer').forEach((layer) => {
     if (layer.id === 'detailLayer') closeDetail();
     else if (layer.id === 'catLayer') closeCatModal();
     else if (layer.id === 'syncLayer') closeSyncSheet();
+    else if (layer.id === 'settingsLayer') closeSettingsSheet();
+    else if (layer.id === 'exportLayer') closeExportLayer();
     else if (layer.id === 'remindLayer') closeRemindSheet();
     else if (layer.id === 'todayLayer') closeTodaySheet();
     else if (layer.id === 'confirmLayer') resolveConfirm(false);
@@ -539,6 +570,8 @@ function closeTopLayer() {
   else if (el.id === 'catLayer') closeCatModal();
   else if (el.id === 'syncLayer') closeSyncSheet();
   else if (el.id === 'remindLayer') closeRemindSheet();
+  else if (el.id === 'settingsLayer') closeSettingsSheet();
+  else if (el.id === 'exportLayer') closeExportLayer();
   else if (el.id === 'editorLayer') closeEditor();
   return true;
 }
@@ -559,6 +592,34 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
     if (notify.enabled && notifPerm === 'granted') refreshReminders();
     if (isRemindOpen()) renderRemindSheet(false);
     renderTopbar();
+  });
+}
+
+/* 点开通知直达对应日子 / 生日：先收掉所有弹层，再打开目标 */
+function openReminderTarget(extra) {
+  if (!extra) return false;
+  while (layerStack.length) {
+    if (!closeTopLayer()) break;
+  }
+  if (extra.kind === 'birthday') {
+    const b = state.birthdays.find((item) => item.id === extra.id);
+    if (!b) return false;
+    openBirthdayEditor(b);
+    return true;
+  }
+  const ev = state.events.find((item) => item.id === extra.id);
+  if (!ev) return false;
+  openDetail(ev.id);
+  return true;
+}
+
+const notifPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+if (notifPlugin && notifPlugin.addListener) {
+  notifPlugin.addListener('localNotificationActionPerformed', (action) => {
+    const payload = action && (action.notification || action);
+    const extra = payload && payload.extra;
+    if (!extra) return;
+    openReminderTarget(extra);
   });
 }
 

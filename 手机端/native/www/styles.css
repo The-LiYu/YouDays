@@ -3111,6 +3111,7 @@ svg {
   line-height: 1.7;
   color: var(--muted);
   text-align: center;
+  white-space: pre-line;
 }
 
 .confirm-actions {
@@ -3131,25 +3132,216 @@ svg {
   left: 50%;
   bottom: 92px;
   z-index: 100;
-  max-width: 78vw;
+  max-width: 82vw;
   padding: 9px 15px;
   border-radius: 20px;
   background: rgba(35, 28, 22, 0.93);
   color: #fbf3e7;
   font-size: 11.5px;
   letter-spacing: 0.03em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   opacity: 0;
   transform: translate(-50%, 8px);
   pointer-events: none;
   transition: opacity 0.24s, transform 0.24s;
 }
 
+.toast-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast-act {
+  flex: none;
+  padding: 2px 2px 2px 8px;
+  color: #f2c3ae;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  pointer-events: auto;
+}
+
+.toast-act:active {
+  opacity: 0.7;
+}
+
 .toast.show {
   opacity: 1;
   transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+/* ---------------- 设置 ---------------- */
+.settings-sheet {
+  position: relative;
+  max-height: 92dvh;
+}
+
+.settings-sheet .sheet-scroll {
+  padding-bottom: 16px;
+}
+
+.set-group-title {
+  margin: 16px 4px 8px;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+.set-group-title:first-child {
+  margin-top: 4px;
+}
+
+.set-group {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 14px;
+  text-align: left;
+}
+
+.set-row + .set-row {
+  border-top: 1px solid var(--line-2);
+}
+
+.set-row:active {
+  background: var(--bg-2);
+}
+
+.set-row.static:active {
+  background: transparent;
+}
+
+.set-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.set-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.set-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.set-main b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+}
+
+.set-main small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.55;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+  word-break: break-word;
+}
+
+.set-arrow {
+  flex: none;
+  color: #c3b7a4;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.set-value {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- 提醒计划摘要 ---------------- */
+.plan-summary {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.plan-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.plan-line b {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.plan-line span {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.plan-warn {
+  margin: 9px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.plan-list span {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* ---------------- 导出兜底 ---------------- */
+.export-sheet {
+  max-height: 88dvh;
+}
+
+.export-text {
+  width: 100%;
+  min-height: 46dvh;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 @media (prefers-reduced-motion: reduce) {

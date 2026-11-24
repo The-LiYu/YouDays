@@ -122,44 +122,52 @@ function reminderBody(remind, dateStr, deadline) {
 }
 
 /* 计算接下来要发的提醒（纯函数，方便测试）
-   重复日子排接下来两次；单次日子的提醒已经过去就跳过。 */
-function reminderPlan() {
+   重复日子排接下来两次；单次日子的提醒已经过去就跳过。
+   reminderPlanAll 返回完整计划，reminderPlan 只取系统最多能排的前 100 条。 */
+const REMIND_LIMIT = 100;
+
+function reminderPlanAll() {
   const now = Date.now();
   const plan = [];
-  const push = (title, dateStr, remind, deadline) => {
+  const push = (title, dateStr, remind, deadline, extra) => {
     const at = reminderAt(dateStr, remind, deadline);
     if (!Number.isFinite(at) || at <= now + 5000) return;
-    plan.push({ title, body: reminderBody(remind, dateStr, deadline), at, date: dateStr });
+    plan.push({ title, body: reminderBody(remind, dateStr, deadline), at, date: dateStr, extra });
   };
-  const addFor = (item, title, deadline) => {
+  const addFor = (item, title, deadline, extra) => {
     const reminds = remindsOf(item);
     if (!reminds.length) return;
     const first = nextOccurrenceDate(item);
     const after = nextOccurrenceDate(item, dayToYmd(dayIndex(first) + 1));
     reminds.forEach((remind) => {
       if (remind.unit === 'min' && !isClockTime(deadline)) return;
-      push(title, first, remind, deadline);
-      push(title, after, remind, deadline);
+      push(title, first, remind, deadline, extra);
+      push(title, after, remind, deadline, extra);
     });
   };
 
   state.events.forEach((ev) => {
+    const extra = { kind: 'event', id: ev.id };
     if (!isRepeating(ev)) {
       if (diffFromToday(ev.date) < 0) return;
       remindsOf(ev).forEach((remind) => {
         if (remind.unit === 'min' && !isClockTime(ev.time)) return;
-        push(ev.name, ev.date, remind, ev.time);
+        push(ev.name, ev.date, remind, ev.time, extra);
       });
       return;
     }
-    addFor(ev, ev.name, ev.time);
+    addFor(ev, ev.name, ev.time, extra);
   });
 
   state.birthdays.forEach((b) => {
-    addFor({ ...b, repeat: b.lunar ? 'lunarYearly' : 'yearly' }, birthTitle(b), '');
+    addFor({ ...b, repeat: b.lunar ? 'lunarYearly' : 'yearly' }, birthTitle(b), '', { kind: 'birthday', id: b.id });
   });
 
-  return plan.sort((a, b) => a.at - b.at).slice(0, 100);
+  return plan.sort((a, b) => a.at - b.at);
+}
+
+function reminderPlan() {
+  return reminderPlanAll().slice(0, REMIND_LIMIT);
 }
 
 async function cancelScheduledReminders() {
@@ -197,12 +205,19 @@ async function refreshReminders() {
           id: i + 1,
           title: p.title,
           body: p.body,
+          extra: p.extra || {},
           channelId: REMIND_CHANNEL,
           schedule: { at: new Date(p.at), allowWhileIdle: true, isExactNotification: exact }
         }))
       });
     }
-    setNotifyMsg(plan.length ? `已安排 ${plan.length} 条提醒` : '暂时没有需要提醒的日子', 'info');
+    const dropped = reminderPlanAll().length - plan.length;
+    setNotifyMsg(
+      plan.length
+        ? `已安排 ${plan.length} / ${REMIND_LIMIT} 条提醒${dropped > 0 ? `，${dropped} 条超出上限` : ''}`
+        : '暂时没有需要提醒的日子',
+      dropped > 0 ? 'error' : 'info'
+    );
   } catch (err) {
     setNotifyMsg(err.message || '安排提醒失败', 'error');
   }
@@ -327,10 +342,13 @@ function notifyStatusInfo() {
   if (notifPerm === 'granted') {
     if (notify.enabled) {
       const count = reminderPlan().length;
+      const total = reminderPlanAll().length;
       return {
         state: 'on',
         title: '提醒已开启',
-        sub: count ? `已安排 ${count} 条提醒` : '暂时没有需要提醒的日子'
+        sub: count
+          ? `已安排 ${count} / ${REMIND_LIMIT} 条提醒${total > count ? `，${total - count} 条超出上限` : ''}`
+          : '暂时没有需要提醒的日子'
       };
     }
     return { state: 'off', title: '通知权限已开启', sub: '打开下面的开关开始提醒' };
@@ -341,8 +359,29 @@ function notifyStatusInfo() {
   return { state: 'off', title: '未开启通知权限', sub: '点上面的按钮授权即可' };
 }
 
-function renderNotifyLeads() {
-  const host = $('#notifyLeads');
+/* 提醒页的计划摘要：已安排多少条、100 条上限之外被丢掉的是哪些 */
+function renderPlanSummary() {
+  const el = $('#notifPlan');
+  if (!el) return;
+  const all = reminderPlanAll();
+  if (!all.length) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  const shown = Math.min(all.length, REMIND_LIMIT);
+  const dropped = all.length - shown;
+  let html = `<div class="plan-line"><b>已安排 ${shown} / ${REMIND_LIMIT} 条</b><span>计划共 ${all.length} 条</span></div>`;
+  if (dropped > 0) {
+    const list = all.slice(REMIND_LIMIT, REMIND_LIMIT + 6);
+    html += `<p class="plan-warn">系统最多只排 ${REMIND_LIMIT} 条，下面这些不会被提醒，可以精简它们的提醒或先关掉一些日子：</p>
+      <div class="plan-list">${list.map((p) => `<span>${esc(p.title)} · ${shortDate(p.date)}</span>`).join('')}</div>`;
+  }
+  el.innerHTML = html;
+}
+
+function renderNotifyLeads() {  const host = $('#notifyLeads');
   if (!host) return;
   host.innerHTML = REMIND_LEADS.map(
     (lead) => `<button class="chip${lead === notify.defaultLead ? ' on' : ''}" style="--c:#C8553D" data-act="pick-notify-lead" data-lead="${lead}" aria-pressed="${lead === notify.defaultLead}">${leadLabel(lead)}</button>`
@@ -371,6 +410,7 @@ function renderRemindSheet(fillInputs) {
   });
   $('#exactWarn').hidden = !(supported && notifPerm === 'granted' && exactPerm === 'denied');
   $('#testNotifBtn').disabled = notifBusy || !supported;
+  renderPlanSummary();
 }
 
 function openRemindSheet() {

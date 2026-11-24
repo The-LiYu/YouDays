@@ -324,8 +324,11 @@ await sleep(300);
 results.sortExited = await evaluate("!document.querySelector('.folder-head.sorting') && !!document.querySelector('.hero')");
 await reloadAndWait();
 
-// 同步设置（未连接）
-await evaluate("document.querySelector('[data-act=\"open-sync\"]').click()");
+// 设置页 → 同步设置（未连接）
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()");
+await sleep(450);
+await shot('09-settings');
+await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(500);
 await shot('08-sync');
 await evaluate("document.querySelector('[data-act=\"sync-close\"]').click()");
@@ -558,10 +561,12 @@ results.todoOpen = await evaluate("document.querySelectorAll('.todo-card:not(.do
 await sleep(1600);
 await shot('12-todo');
 
-// 提醒设置
+// 提醒设置（从设置页进入）
 await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");
 await sleep(350);
-await evaluate("document.querySelector('[data-act=\"open-remind\"]').click()");
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()");
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"settings-remind\"]').click()");
 await sleep(500);
 results.remindSheetOpen = await evaluate("!!document.querySelector('#remindLayer.open')");
 results.remindStatusTitle = await evaluate("document.querySelector('#notifStatusTitle').textContent");
@@ -1100,6 +1105,78 @@ await evaluate("document.querySelector('.tab[data-view=\"todo\"]').click()");
 await sleep(450);
 results.todoCompletionPersisted = await evaluate("document.querySelectorAll('.done-card .todo-row').length");
 results.todoStatePersisted = await evaluate("JSON.parse(localStorage.getItem('youri.state.v1')).todos.every((t) => typeof t.done === 'boolean')");
+
+// 1.4.1：设置页、备份格式、日历导出、撤销与通知直达
+await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");
+await sleep(350);
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()");
+await sleep(450);
+results.settingsOpen = await evaluate("!!document.querySelector('#settingsLayer.open')");
+results.settingsVersion = await evaluate("document.querySelector('#settingsVersionValue').textContent");
+results.settingsRows = await evaluate("document.querySelectorAll('.set-row').length");
+results.settingsBackupHint = await evaluate("document.querySelector('#settingsBackupHint').textContent");
+results.backupPayload = await evaluate(`(() => {
+  const p = makeBackupPayload();
+  return { app: p.app, version: p.version, events: p.events.length, cats: p.cats.length, birthdays: p.birthdays.length, todos: p.todos.length };
+})()`);
+results.importRoundTrip = await evaluate(`(() => {
+  const snap = parseBackupText(JSON.stringify(makeBackupPayload()));
+  return { events: snap.events.length, cats: snap.cats.length, birthdays: snap.birthdays.length, todos: snap.todos.length };
+})()`);
+results.importRejects = await evaluate(`(() => {
+  const bad = ['{"app":"other"}', '{"app":"youri","version":9,"events":[],"cats":[]}', 'not json'];
+  return bad.every((text) => {
+    try { parseBackupText(text); return false; } catch (err) { return true; }
+  });
+})()`);
+results.icsCalendar = await evaluate(`(() => {
+  const ics = makeIcsCalendar();
+  return {
+    startsOk: ics.startsWith('BEGIN:VCALENDAR'),
+    events: (ics.match(/BEGIN:VEVENT/g) || []).length,
+    yearly: /RRULE:FREQ=YEARLY/.test(ics),
+    lunarNote: /农历日期已换算为公历/.test(ics),
+    allDay: /DTSTART;VALUE=DATE:\\d{8}/.test(ics),
+    crlf: ics.includes('\\r\\n')
+  };
+})()`);
+await evaluate("document.querySelector('[data-act=\"settings-close\"]').click()");
+await sleep(350);
+
+// 删除待办后 5 秒内可撤销
+await evaluate("document.querySelector('.tab[data-view=\"todo\"]').click()");
+await sleep(400);
+results.todoBeforeUndo = await evaluate("document.querySelectorAll('.todo-row').length");
+await evaluate("document.querySelector('.todo-row .mini-btn.del').click()");
+await sleep(350);
+await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
+await sleep(450);
+results.undoToast = await evaluate("!!document.querySelector('#toast.show') && !document.querySelector('.toast-act').hidden");
+results.todoAfterDelete = await evaluate("document.querySelectorAll('.todo-row').length");
+await evaluate("document.querySelector('.toast-act').click()");
+await sleep(400);
+results.todoAfterUndo = await evaluate("document.querySelectorAll('.todo-row').length");
+
+// 提醒页显示 100 条上限
+await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");
+await sleep(350);
+await evaluate("openRemindSheet()");
+await sleep(450);
+results.remindLimit = await evaluate("REMIND_LIMIT");
+results.remindPlanText = await evaluate("document.querySelector('#notifPlan').hidden ? '' : document.querySelector('#notifPlan').textContent.replace(/\\s+/g, ' ').trim()");
+await evaluate("closeRemindSheet()");
+await sleep(300);
+
+// 点通知直达详情 / 生日
+results.notifClick = await evaluate(`(() => {
+  const ev = state.events.find((e) => remindsOf(e).length) || state.events[0];
+  const ok = openReminderTarget({ kind: 'event', id: ev.id });
+  const name = document.querySelector('#detailName')?.textContent;
+  closeDetail();
+  return { ok, name, expected: ev.name };
+})()`);
+results.notifClickMatch = results.notifClick.ok && results.notifClick.name === results.notifClick.expected;
+
 await evaluate("localStorage.clear()");
 
 // 360 宽窄屏：分类标题旁的「+」不挤压标题、不出现横向滚动
