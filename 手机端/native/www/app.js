@@ -163,6 +163,14 @@ document.addEventListener('click', (event) => {
     case 'settings-close':
       closeSettingsSheet();
       break;
+    case 'pick-theme':
+      setThemeMode(el.dataset.theme);
+      renderAppearance();
+      break;
+    case 'pick-font':
+      setFontSize(el.dataset.font);
+      renderAppearance();
+      break;
     case 'settings-remind':
       closeSettingsSheet();
       openRemindSheet();
@@ -328,6 +336,9 @@ document.addEventListener('click', (event) => {
     case 'editor-close':
       closeEditor();
       break;
+    case 'toggle-more':
+      toggleMore();
+      break;
     case 'editor-save':
       saveEditor();
       break;
@@ -345,6 +356,7 @@ document.addEventListener('click', (event) => {
       $('#birthYear').value = '';
       $('#birthYearClear').hidden = true;
       renderBirthPreview();
+      renderMore();
       break;
     case 'pick-repeat': {
       if (!editor || editor.kind === 'birthday') break;
@@ -441,6 +453,18 @@ document.addEventListener('click', (event) => {
     case 'delete-cat':
       removeCategory(el.dataset.id);
       break;
+    case 'cat-menu':
+      openCatMenu(el.dataset.id);
+      break;
+    case 'menu-cat-edit':
+      editFromCatMenu();
+      break;
+    case 'menu-cat-delete':
+      deleteFromCatMenu();
+      break;
+    case 'row-menu-close':
+      closeCatMenu();
+      break;
     case 'cat-cancel':
       closeCatModal();
       break;
@@ -499,6 +523,7 @@ $$('.layer').forEach((layer) => {
     if (event.target !== layer) return;
     if (layer.id === 'detailLayer') closeDetail();
     else if (layer.id === 'catLayer') closeCatModal();
+    else if (layer.id === 'rowMenuLayer') closeCatMenu();
     else if (layer.id === 'syncLayer') closeSyncSheet();
     else if (layer.id === 'settingsLayer') closeSettingsSheet();
     else if (layer.id === 'exportLayer') closeExportLayer();
@@ -509,6 +534,67 @@ $$('.layer').forEach((layer) => {
     else if (layer.id === 'confirmLayer') resolveConfirm(false);
   });
 });
+
+/* 详情 / 同步 / 提醒弹层：从 grabber 或标题栏往下拖可以关闭。
+   拖动距离超过 96px，或者快速下滑（40px 内 220ms）都算关闭；否则回弹。 */
+function bindSheetDrag(layerId, closeFn) {
+  const layer = document.getElementById(layerId);
+  if (!layer) return;
+  const sheet = layer.querySelector('.sheet');
+  if (!sheet) return;
+  const zones = [layer.querySelector('.grabber'), layer.querySelector('.sheet-head')].filter(Boolean);
+  let startY = 0;
+  let dy = 0;
+  let dragging = false;
+  let startAt = 0;
+
+  const reset = () => {
+    sheet.classList.remove('dragging');
+    sheet.style.transform = '';
+  };
+
+  const onDown = (event) => {
+    if (event.button > 0) return;
+    if (event.target.closest('button, input, textarea, select, a')) return;
+    dragging = true;
+    startY = event.clientY;
+    startAt = Date.now();
+    dy = 0;
+    sheet.classList.add('dragging');
+    sheet.style.transform = '';
+  };
+
+  const onMove = (event) => {
+    if (!dragging) return;
+    dy = Math.max(0, event.clientY - startY);
+    sheet.style.transform = `translateY(${dy}px)`;
+  };
+
+  const onEnd = () => {
+    if (!dragging) return;
+    dragging = false;
+    sheet.classList.remove('dragging');
+    const fast = dy > 40 && Date.now() - startAt < 220;
+    if (dy > 96 || fast) {
+      sheet.style.transform = 'translateY(100%)';
+      closeFn();
+      window.setTimeout(() => {
+        sheet.style.transform = '';
+      }, 320);
+    } else {
+      reset();
+    }
+  };
+
+  zones.forEach((zone) => zone.addEventListener('pointerdown', onDown));
+  layer.addEventListener('pointermove', onMove);
+  layer.addEventListener('pointerup', onEnd);
+  layer.addEventListener('pointercancel', onEnd);
+}
+
+bindSheetDrag('detailLayer', closeDetail);
+bindSheetDrag('syncLayer', closeSyncSheet);
+bindSheetDrag('remindLayer', closeRemindSheet);
 
 document.addEventListener('keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target.classList && event.target.classList.contains('hero')) {
@@ -534,6 +620,13 @@ $('#birthYear').addEventListener('input', () => {
   editor.birthYear = raw ? Number(raw) : null;
   $('#birthYearClear').hidden = !raw;
   renderBirthPreview();
+  renderMore();
+});
+
+$('#evNote').addEventListener('input', () => {
+  if (!editor) return;
+  editor.note = $('#evNote').value;
+  renderMore();
 });
 
 $('#catName').addEventListener('input', () => {
@@ -545,7 +638,8 @@ $('#fabNew').addEventListener('click', () => {
   else if (view === 'todo') {
     switchView('todo');
     $('#todoInput').focus();
-  } else openEditor(null);
+  } else if (view === 'cats') openCatModal(null, null);
+  else openEditor(null);
 });
 
 $('#todoCompose').addEventListener('submit', (event) => {
@@ -584,6 +678,7 @@ $('#evTime').addEventListener('change', () => {
     toast('已清除截止时刻，按时刻的提醒也一并移除');
   }
   renderRemindChips();
+  renderMore();
 });
 
 $('#intervalInput').addEventListener('input', () => {

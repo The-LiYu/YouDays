@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#F6F2EB">
-<meta name="app-version" content="1.5.1">
+<meta name="app-version" content="1.6.0">
 <meta name="format-detection" content="telephone=no">
 <title>优日</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -159,6 +159,15 @@
         <p class="field-note" id="birthYearNote">不填也能正常倒数，只是不显示周岁。</p>
       </div>
 
+      <!-- 可选设置默认折叠：首屏只留日期、名称与保存，摘要行说明已经选了什么 -->
+      <button type="button" class="more-toggle" data-act="toggle-more" id="moreToggle" aria-expanded="false" aria-controls="moreWrap">
+        <span class="more-label">更多设置</span>
+        <span class="more-summary" id="moreSummary"></span>
+        <svg class="more-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9.5 6 5.5 6-5.5"/></svg>
+      </button>
+      <div class="more-wrap" id="moreWrap" data-open="false">
+        <div class="more-inner">
+
       <div class="field" id="timeField">
         <label for="evTime">截止时刻 <span class="hint">可选</span></label>
         <div class="time-row">
@@ -214,6 +223,9 @@
       <div class="field" id="noteField">
         <label for="evNote">备注 <span class="hint">可选</span></label>
         <textarea id="evNote" rows="2" maxlength="140" placeholder="想记下的话"></textarea>
+      </div>
+
+        </div>
       </div>
 
       <p class="editor-hint" id="editorHint">未来的日子会倒数，过去的日子会纪念。</p>
@@ -297,9 +309,27 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.2h4.6M14.4 7.2H20"/><circle cx="11.5" cy="7.2" r="2.2"/><path d="M4 16.8h4.6M14.4 16.8H20"/><circle cx="11.5" cy="16.8" r="2.2"/></svg>
       </div>
       <h2 id="settingsTitle">设置</h2>
-      <p id="settingsVersion">优日 1.5.1</p>
+      <p id="settingsVersion">优日 1.6.0</p>
     </header>
     <div class="sheet-scroll">
+      <p class="set-group-title">外观</p>
+      <div class="set-group">
+        <div class="set-row static stack">
+          <span class="set-main">
+            <b>主题</b>
+            <small>跟随系统时，手机切到深色会一起变</small>
+          </span>
+          <div class="chips compact" id="themeChips" role="group" aria-label="主题"></div>
+        </div>
+        <div class="set-row static stack">
+          <span class="set-main">
+            <b>字号</b>
+            <small>大号会整体放大文字和行高，方便看清</small>
+          </span>
+          <div class="chips compact" id="fontChips" role="group" aria-label="字号"></div>
+        </div>
+      </div>
+
       <p class="set-group-title">备份与迁移</p>
       <div class="set-group">
         <button class="set-row" data-act="export-json">
@@ -362,7 +392,7 @@
       <div class="set-group">
         <div class="set-row static">
           <span class="set-main"><b>版本</b></span>
-          <span class="set-value" id="settingsVersionValue">1.5.1</span>
+          <span class="set-value" id="settingsVersionValue">1.6.0</span>
         </div>
         <div class="set-row static">
           <span class="set-main"><b>数据存在哪里</b><small>只保存在本机；只有你主动开启坚果云同步时，才会把快照传到自己的网盘。</small></span>
@@ -547,6 +577,22 @@
     <div class="sheet-foot col">
       <button class="primary" data-act="cat-save">保存</button>
       <button class="ghost danger-text" data-act="cat-delete" id="catDeleteBtn" hidden>删除分类</button>
+    </div>
+  </section>
+</div>
+
+<!-- 列表行的「更多」菜单：删除不再常显在每一行 -->
+<div class="layer" id="rowMenuLayer" hidden>
+  <section class="sheet action-sheet" role="dialog" aria-modal="true" aria-labelledby="rowMenuTitle">
+    <div class="grabber"></div>
+    <p class="action-title" id="rowMenuTitle">分类</p>
+    <p class="action-sub" id="rowMenuSub"></p>
+    <div class="action-list">
+      <button class="action-row" data-act="menu-cat-edit" id="rowMenuEdit">编辑名称与颜色</button>
+      <button class="action-row danger" data-act="menu-cat-delete" id="rowMenuDelete">删除分类</button>
+    </div>
+    <div class="sheet-foot">
+      <button class="ghost" data-act="row-menu-close">取消</button>
     </div>
   </section>
 </div>

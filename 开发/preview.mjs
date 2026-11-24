@@ -361,7 +361,34 @@ await evaluate("document.querySelector('#fabNew').click()");
 await sleep(500);
 results.calendarCells = await evaluate("document.querySelectorAll('.cal-cell').length");
 results.pickedTag = await evaluate("document.querySelector('.picked-tag')?.textContent");
+// 1.6.0：更多设置默认折叠，首屏只有日期、名称和保存
+results.moreDefaultClosed = await evaluate(`(() => {
+  const wrap = document.querySelector('#moreWrap');
+  const toggle = document.querySelector('#moreToggle');
+  const name = document.querySelector('#evName').getBoundingClientRect();
+  const foot = document.querySelector('#editorFoot').getBoundingClientRect();
+  return {
+    open: wrap.dataset.open,
+    expanded: toggle.getAttribute('aria-expanded'),
+    nameVisible: name.top >= 0 && name.bottom <= innerHeight,
+    footVisible: foot.top >= 0 && foot.bottom <= innerHeight,
+    wrapHeight: Math.round(wrap.getBoundingClientRect().height)
+  };
+})()`);
 await shot('03-editor');
+await evaluate("document.querySelector('#moreToggle').click()");
+await sleep(450);
+results.moreOpened = await evaluate(`(() => {
+  const wrap = document.querySelector('#moreWrap');
+  return {
+    open: wrap.dataset.open,
+    height: Math.round(wrap.getBoundingClientRect().height),
+    timeField: Math.round(document.querySelector('#timeField').getBoundingClientRect().height)
+  };
+})()`);
+await evaluate("document.querySelector('#moreToggle').click()");
+await sleep(400);
+results.moreClosedAgain = await evaluate("document.querySelector('#moreWrap').dataset.open");
 
 // 日历左右滑动 / 箭头切换月份（用真实触摸事件，验证 WebView 里的指针捕获行为）
 const calRect = await evaluate(`(() => {
@@ -451,6 +478,10 @@ await evaluate(`(() => {
   input.value = '一起看日落';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.blur();
+  document.querySelector('#moreToggle').click();
+})()`);
+await sleep(420);
+await evaluate(`(() => {
   const chips = [...document.querySelectorAll('#chip1 .chip')];
   const life = chips.find(c => c.textContent.includes('生活'));
   life?.click();
@@ -466,6 +497,7 @@ await evaluate(`(() => {
   clock.dispatchEvent(new Event('change', { bubbles: true }));
 })()`);
 await sleep(400);
+results.moreSummary = await evaluate("document.querySelector('#moreSummary').textContent");
 await shot('04-editor-filled');
 results.pickedTag2 = await evaluate("document.querySelector('.picked-tag')?.textContent");
 results.chipOn = await evaluate("document.querySelectorAll('.chip.on').length");
@@ -482,12 +514,32 @@ results.catAddCount = await evaluate("document.querySelectorAll('.cat-row .mini-
 results.catAddLayout = await evaluate(`(() => {
   const row = document.querySelector('.cat-row');
   const add = row.querySelector('.mini-btn.add');
-  const del = row.querySelector('.mini-btn.del');
+  const more = row.querySelector('.mini-btn.more');
   const a = add.getBoundingClientRect();
-  const d = del.getBoundingClientRect();
-  return { visible: a.width > 0 && a.height > 0, beforeDelete: a.left < d.left, overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  const m = more.getBoundingClientRect();
+  return {
+    visible: a.width > 0 && a.height > 0,
+    beforeMore: a.left < m.left,
+    trashRows: document.querySelectorAll('.cat-row .mini-btn.del').length,
+    overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+  };
 })()`);
 await shot('05-cats');
+// 行尾「⋯」菜单：编辑 / 删除收进弹层
+await evaluate("document.querySelector('.cat-row .mini-btn.more').click()");
+await sleep(450);
+results.catMenu = await evaluate(`(() => {
+  const layer = document.querySelector('#rowMenuLayer');
+  return {
+    open: !!layer && layer.classList.contains('open'),
+    title: document.querySelector('#rowMenuTitle').textContent,
+    rows: layer.querySelectorAll('.action-row').length,
+    danger: layer.querySelector('.action-row.danger')?.textContent
+  };
+})()`);
+await shot('05a-cat-menu');
+await evaluate("document.querySelector('[data-act=\"row-menu-close\"]').click()");
+await sleep(350);
 await evaluate("document.querySelector('.cat-row .mini-btn.add').click()");
 await sleep(450);
 results.catAddPreset = await evaluate(`(() => {
@@ -597,6 +649,8 @@ await sleep(400);
 // 编辑器里的提醒
 await evaluate("document.querySelector('#fabNew').click()");
 await sleep(450);
+await evaluate("document.querySelector('#moreToggle').click()");
+await sleep(350);
 results.remindChips = await evaluate("document.querySelectorAll('#remindChips .chip').length");
 await evaluate("(() => { const chip = [...document.querySelectorAll('#remindChips .chip')].find((c) => c.textContent.trim() === '不提醒'); chip.click(); })()");
 await evaluate("(() => { const chip = [...document.querySelectorAll('#remindChips .chip')].find((c) => c.textContent.trim() === '提前 1 天'); chip.click(); })()");
@@ -652,19 +706,23 @@ await evaluate("document.querySelector('[data-act=\"cat-save\"]').click()");
 await sleep(450);
 results.catRowsAfterAdd = await evaluate("document.querySelectorAll('.cat-row').length");
 
-// 删除该分类
+// 删除该分类（行尾「⋯」→ 删除 → 确认）
 await evaluate(`(() => {
   const rows = [...document.querySelectorAll('.cat-row.sub')];
   const row = rows.find(r => r.textContent.includes('小确幸'));
-  row.querySelector('[data-act="delete-cat"]').click();
+  row.querySelector('[data-act="cat-menu"]').click();
 })()`);
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"menu-cat-delete\"]').click()");
 await sleep(450);
 results.confirmVisible = await evaluate("!!document.querySelector('#confirmLayer.open')");
 await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(500);
 results.catRowsAfterDelete = await evaluate("document.querySelectorAll('.cat-row').length");
 
-// 新建事件的完整流程测试
+// 新建事件的完整流程测试（先回到首页：分类页的 FAB 现在用来新建分类）
+await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");
+await sleep(400);
 await evaluate("document.querySelector('#fabNew').click()");
 await sleep(450);
 await evaluate(`(() => {
@@ -808,8 +866,10 @@ await evaluate("document.querySelector('.tab[data-view=\"cats\"]').click()");
 await sleep(400);
 await evaluate(`(() => {
   const row = [...document.querySelectorAll('.cat-row.sub')].find((r) => r.textContent.includes('生日'));
-  row.querySelector('[data-act="delete-cat"]').click();
+  row.querySelector('[data-act="cat-menu"]').click();
 })()`);
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"menu-cat-delete\"]').click()");
 await sleep(400);
 await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(600);
@@ -821,8 +881,10 @@ results.afterSubDelete = await evaluate(`(() => ({
 // 删除一级分类：事件应进入未分类
 await evaluate(`(() => {
   const row = [...document.querySelectorAll('.cat-row')].find((r) => !r.classList.contains('sub') && r.textContent.includes('生活'));
-  row.querySelector('[data-act="delete-cat"]').click();
+  row.querySelector('[data-act="cat-menu"]').click();
 })()`);
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"menu-cat-delete\"]').click()");
 await sleep(400);
 await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(600);
@@ -987,6 +1049,9 @@ results.lunarSavedMeta = await evaluate(`(() => {
 /* ------------------------- 重复规则 / 提醒粒度（1.4.0） ------------------------- */
 await evaluate("document.querySelector('#fabNew').click()");
 await sleep(450);
+await evaluate("document.querySelector('#moreToggle').click()");
+await sleep(350);
+results.repeatBeforeOpen = await evaluate("editor.moreOpen === true");
 await evaluate(`(() => {
   pickDate(dayToYmd(dayIndex(todayStr()) + 5));
   const input = document.querySelector('#evName');
@@ -1318,6 +1383,149 @@ results.notifClick = await evaluate(`(() => {
 })()`);
 results.notifClickMatch = results.notifClick.ok && results.notifClick.name === results.notifClick.expected;
 
+/* ------------------------- 1.6.0：外观、字号与下拉关闭 ------------------------- */
+
+// 设置页外观分组：主题 / 字号 chips
+await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");
+await sleep(300);
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()");
+await sleep(450);
+results.appearanceChips = await evaluate(`(() => ({
+  theme: document.querySelectorAll('#themeChips .chip').length,
+  font: document.querySelectorAll('#fontChips .chip').length,
+  themeOn: document.querySelector('#themeChips .chip.on')?.textContent.trim(),
+  fontOn: document.querySelector('#fontChips .chip.on')?.textContent.trim()
+}))()`);
+
+// 切到深色：html data-theme、theme-color、本地偏好、页面底色都要跟着变
+await evaluate("[...document.querySelectorAll('#themeChips .chip')].find((c) => c.dataset.theme === 'dark').click()");
+await sleep(350);
+results.darkTheme = await evaluate(`(() => {
+  const bg = (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor;
+  const meta = document.querySelector('meta[name="theme-color"]').getAttribute('content');
+  const stored = JSON.parse(localStorage.getItem('youri.ui.v1') || 'null');
+  return {
+    theme: document.documentElement.dataset.theme,
+    stored: stored && stored.theme,
+    meta,
+    body: bg('body'),
+    topbar: bg('.topbar'),
+    tabbar: bg('.tabbar'),
+    sheet: bg('#settingsLayer .sheet'),
+    ink: getComputedStyle(document.body).color,
+    toastText: getComputedStyle(document.querySelector('.hero-name')).color
+  };
+})()`);
+await shot('24-dark-settings');
+await evaluate("document.querySelector('[data-act=\"settings-close\"]').click()");
+await sleep(350);
+await shot('24-dark-home');
+
+// 深色卡片和输入框不残留白块（只把不透明的浅色算作白块）
+results.darkSurfaces = await evaluate(`(() => {
+  const whiteish = (color) => {
+    const m = color.match(/[\\d.]+/g);
+    if (!m) return false;
+    const alpha = m.length > 3 ? Number(m[3]) : 1;
+    if (alpha < 0.85) return false;
+    return Number(m[0]) > 200 && Number(m[1]) > 200 && Number(m[2]) > 200;
+  };
+  const picks = ['.folder', '.stat-pill', '.round-btn', '.tabbar', '.search-box', '.home-modes', '.hero'];
+  return picks.map((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return [sel, null];
+    const cs = getComputedStyle(el);
+    return [sel, { bg: cs.backgroundColor, whiteish: whiteish(cs.backgroundColor) }];
+  });
+})()`);
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()");
+await sleep(400);
+await evaluate("[...document.querySelectorAll('#themeChips .chip')].find((c) => c.dataset.theme === 'light').click()");
+await sleep(300);
+results.lightTheme = await evaluate(`(() => ({
+  theme: document.documentElement.dataset.theme,
+  meta: document.querySelector('meta[name="theme-color"]').getAttribute('content'),
+  stored: JSON.parse(localStorage.getItem('youri.ui.v1') || 'null').theme,
+  body: getComputedStyle(document.body).backgroundColor
+}))()`);
+
+// 字号：大号 → 首页事件名 16px，本地偏好记住；切回标准恢复
+await evaluate("[...document.querySelectorAll('#fontChips .chip')].find((c) => c.dataset.font === 'large').click()");
+await sleep(300);
+results.fontLarge = await evaluate(`(() => {
+  const size = (sel) => getComputedStyle(document.querySelector(sel)).fontSize;
+  return {
+    font: document.documentElement.dataset.font,
+    stored: JSON.parse(localStorage.getItem('youri.ui.v1') || 'null').font,
+    event: size('.event-name'),
+    meta: size('.event-meta'),
+    tab: size('.tab')
+  };
+})()`);
+await shot('25-font-large');
+await evaluate("[...document.querySelectorAll('#fontChips .chip')].find((c) => c.dataset.font === 'normal').click()");
+await sleep(300);
+results.fontNormal = await evaluate(`(() => ({
+  font: document.documentElement.dataset.font,
+  event: getComputedStyle(document.querySelector('.event-name')).fontSize,
+  stored: JSON.parse(localStorage.getItem('youri.ui.v1') || 'null').font
+}))()`);
+await evaluate("document.querySelector('[data-act=\"settings-close\"]').click()");
+await sleep(350);
+
+// 详情弹层：从 grabber 下拉 140px 关闭
+results.detailDragClose = await evaluate(`(async () => {
+  const layer = document.querySelector('#detailLayer');
+  const id = state.events[0]?.id;
+  if (!id) return { skipped: true };
+  openDetail(id);
+  await new Promise((r) => setTimeout(r, 450));
+  const grab = layer.querySelector('.grabber');
+  const g = grab.getBoundingClientRect();
+  const at = (type, dy) => layer.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: 9, button: 0, isPrimary: true,
+    clientX: g.left + 6, clientY: g.top + 6 + dy
+  }));
+  grab.dispatchEvent(new PointerEvent('pointerdown', {
+    bubbles: true, cancelable: true, pointerId: 9, button: 0, isPrimary: true,
+    clientX: g.left + 6, clientY: g.top + 6
+  }));
+  for (const dy of [24, 70, 120, 150]) {
+    at('pointermove', dy);
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  at('pointerup', 150);
+  await new Promise((r) => setTimeout(r, 450));
+  return { closed: !layer.classList.contains('open'), hidden: layer.hidden };
+})()`);
+
+// 小幅拖动不关闭，并且回弹
+results.detailDragSnap = await evaluate(`(async () => {
+  const layer = document.querySelector('#detailLayer');
+  const id = state.events[0]?.id;
+  if (!id) return { skipped: true };
+  openDetail(id);
+  await new Promise((r) => setTimeout(r, 450));
+  const grab = layer.querySelector('.grabber');
+  const g = grab.getBoundingClientRect();
+  grab.dispatchEvent(new PointerEvent('pointerdown', {
+    bubbles: true, cancelable: true, pointerId: 10, button: 0, isPrimary: true,
+    clientX: g.left + 6, clientY: g.top + 6
+  }));
+  layer.dispatchEvent(new PointerEvent('pointermove', {
+    bubbles: true, cancelable: true, pointerId: 10, clientX: g.left + 6, clientY: g.top + 30
+  }));
+  layer.dispatchEvent(new PointerEvent('pointerup', {
+    bubbles: true, cancelable: true, pointerId: 10, clientX: g.left + 6, clientY: g.top + 30
+  }));
+  await new Promise((r) => setTimeout(r, 420));
+  const open = layer.classList.contains('open');
+  const transform = layer.querySelector('.sheet').style.transform;
+  closeDetail();
+  await new Promise((r) => setTimeout(r, 350));
+  return { open, transform };
+})()`);
+
 await evaluate("localStorage.clear()");
 
 // 360 宽窄屏：分类标题旁的「+」不挤压标题、不出现横向滚动
@@ -1359,14 +1567,15 @@ await sleep(450);
 results.narrowCats = await evaluate(`(() => {
   const rows = [...document.querySelectorAll('.cat-row')];
   const add = rows[0]?.querySelector('.mini-btn.add');
-  const del = rows[0]?.querySelector('.mini-btn.del');
+  const more = rows[0]?.querySelector('.mini-btn.more');
   const a = add ? add.getBoundingClientRect() : null;
-  const d = del ? del.getBoundingClientRect() : null;
+  const m = more ? more.getBoundingClientRect() : null;
   return {
     rows: rows.length,
     addCount: document.querySelectorAll('.cat-row .mini-btn.add').length,
     addInViewport: !!a && a.width > 0 && a.right <= innerWidth,
-    beforeDelete: !!a && !!d && a.left < d.left,
+    beforeMore: !!a && !!m && a.left < m.left,
+    touchTarget: !!m && m.height >= 29,
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
   };
 })()`);

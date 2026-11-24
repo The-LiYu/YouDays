@@ -264,6 +264,94 @@ function loadNotifyConfig() {
 
 let notify = loadNotifyConfig();
 
+/* 外观偏好：主题与字号。
+   theme：auto（跟随系统）/ light / dark；font：normal / large。
+   单独存一个键，不进快照——换机时跟随新机器的习惯更自然。 */
+const UI_KEY = 'youri.ui.v1';
+const THEME_MODES = ['auto', 'light', 'dark'];
+const FONT_SIZES = ['normal', 'large'];
+
+function loadUiConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(UI_KEY) || 'null');
+    if (saved) {
+      return {
+        theme: THEME_MODES.includes(saved.theme) ? saved.theme : 'auto',
+        font: FONT_SIZES.includes(saved.font) ? saved.font : 'normal'
+      };
+    }
+  } catch (err) {
+    /* 配置损坏时用默认值 */
+  }
+  return { theme: 'auto', font: 'normal' };
+}
+
+let ui = loadUiConfig();
+
+function saveUiConfig() {
+  if (DEMO) return;
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(ui));
+  } catch (err) {
+    /* 存储写不进去时只在本次会话生效 */
+  }
+}
+
+function systemPrefersDark() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  } catch (err) {
+    return false;
+  }
+}
+
+function resolvedTheme() {
+  if (ui.theme === 'dark' || ui.theme === 'light') return ui.theme;
+  return systemPrefersDark() ? 'dark' : 'light';
+}
+
+/* 把主题与字号写到 <html>，同时同步 theme-color 和原生状态栏（Android 提供 JS 接口时） */
+function applyUi() {
+  const theme = resolvedTheme();
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.dataset.font = ui.font;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#15120E' : '#F6F2EB');
+  if (window.YouriTheme && typeof window.YouriTheme.setDark === 'function') {
+    try {
+      window.YouriTheme.setDark(theme === 'dark');
+    } catch (err) {
+      /* 原生接口异常时界面仍然按网页主题显示 */
+    }
+  }
+}
+
+function setThemeMode(mode) {
+  if (!THEME_MODES.includes(mode)) return;
+  ui.theme = mode;
+  saveUiConfig();
+  applyUi();
+}
+
+function setFontSize(size) {
+  if (!FONT_SIZES.includes(size)) return;
+  ui.font = size;
+  saveUiConfig();
+  applyUi();
+}
+
+applyUi();
+
+if (window.matchMedia) {
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSchemeChange = () => {
+    if (ui.theme === 'auto') applyUi();
+  };
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSchemeChange);
+  else if (darkQuery.addListener) darkQuery.addListener(onSchemeChange);
+}
+
 function demoState() {
   const s = { v: 1, cats: defaultCats(), events: [], birthdays: [], todos: [], collapsed: {}, homeMode: 'cat' };
   const catId = (name) => {

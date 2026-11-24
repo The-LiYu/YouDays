@@ -1,6 +1,32 @@
-/* 优日 · 设置页（版本、隐私、备份入口、提醒与同步入口） */
+/* 优日 · 设置页（外观、版本、隐私、备份入口、提醒与同步入口） */
 
 let settingsVersion = '';
+
+const THEME_OPTIONS = [
+  { value: 'auto', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' }
+];
+
+const FONT_OPTIONS = [
+  { value: 'normal', label: '标准' },
+  { value: 'large', label: '大号' }
+];
+
+function renderAppearance() {
+  const themeHost = $('#themeChips');
+  if (themeHost) {
+    themeHost.innerHTML = THEME_OPTIONS.map(
+      (opt) => `<button type="button" class="chip${ui.theme === opt.value ? ' on' : ''}" data-act="pick-theme" data-theme="${opt.value}" aria-pressed="${ui.theme === opt.value}">${opt.label}</button>`
+    ).join('');
+  }
+  const fontHost = $('#fontChips');
+  if (fontHost) {
+    fontHost.innerHTML = FONT_OPTIONS.map(
+      (opt) => `<button type="button" class="chip${ui.font === opt.value ? ' on' : ''}" data-act="pick-font" data-font="${opt.value}" aria-pressed="${ui.font === opt.value}">${opt.label}</button>`
+    ).join('');
+  }
+}
 
 function settingsVersionText() {
   return settingsVersion || APP_VERSION;
@@ -8,6 +34,7 @@ function settingsVersionText() {
 
 function renderSettings() {
   const version = settingsVersionText();
+  renderAppearance();
   const head = $('#settingsVersion');
   if (head) head.textContent = `优日 ${version}`;
   const value = $('#settingsVersionValue');

@@ -99,7 +99,10 @@ function switchView(next) {
     $(VIEW_IDS[key]).hidden = key !== next;
   });
   $$('.tab').forEach((btn) => btn.setAttribute('aria-selected', String(btn.dataset.view === next)));
-  $('#fabNew').setAttribute('aria-label', next === 'birth' ? '新建生日' : next === 'todo' ? '添加待办' : '新建日子');
+  $('#fabNew').setAttribute(
+    'aria-label',
+    next === 'birth' ? '新建生日' : next === 'todo' ? '添加待办' : next === 'cats' ? '新建分类' : '新建日子'
+  );
   renderTopbar();
   window.scrollTo(0, 0);
 }
@@ -566,8 +569,7 @@ function catRowHTML(cat, isSub) {
       <small>${detail}</small>
     </div>
     <button class="mini-btn add" data-act="new-in-cat" data-cat1="${isSub ? cat.parent : cat.id}" data-cat2="${isSub ? cat.id : ''}" aria-label="在${esc(cat.name)}下新建日子">${ICONS.plus}</button>
-    <button class="mini-btn" data-act="edit-cat" data-id="${cat.id}" aria-label="编辑${esc(cat.name)}">${ICONS.edit}</button>
-    <button class="mini-btn del" data-act="delete-cat" data-id="${cat.id}" aria-label="删除${esc(cat.name)}">${ICONS.trash}</button>
+    <button class="mini-btn more" data-act="cat-menu" data-id="${cat.id}" aria-label="${esc(cat.name)}的更多操作" aria-haspopup="dialog">⋯</button>
   </div>`;
 }
 
@@ -600,6 +602,39 @@ function renderCats() {
   host.innerHTML = `<p class="cat-intro">两级分类：一级分类是首页的文件夹，二级分类是文件夹里的小分组。点文件夹可以展开或收起；文件夹和日子的顺序在首页点「排序」调整。</p>
     ${cards}
     <button class="cat-add" data-act="add-cat1">${ICONS.plus} 新建一级分类</button>`;
+}
+
+/* 分类行的「⋯」菜单：编辑 / 删除收进弹层，列表不再每行挂三个图标 */
+let rowMenuCatId = null;
+
+function openCatMenu(id) {
+  const cat = state.cats.find((c) => c.id === id);
+  if (!cat) return;
+  rowMenuCatId = cat.id;
+  const subs = state.cats.filter((c) => c.parent === cat.id);
+  $('#rowMenuTitle').textContent = cat.name;
+  $('#rowMenuSub').textContent = cat.parent
+    ? `二级分类 · ${countEvents(cat)} 个日子`
+    : `一级分类 · ${countEvents(cat)} 个日子 · ${subs.length} 个二级`;
+  $('#rowMenuDelete').textContent = cat.parent ? '删除这个二级分类' : '删除这个分类和它的二级分类';
+  openLayer($('#rowMenuLayer'));
+}
+
+function closeCatMenu() {
+  closeLayer($('#rowMenuLayer'));
+  rowMenuCatId = null;
+}
+
+function editFromCatMenu() {
+  const id = rowMenuCatId;
+  closeCatMenu();
+  if (id) openCatModal(id, null);
+}
+
+function deleteFromCatMenu() {
+  const id = rowMenuCatId;
+  closeCatMenu();
+  if (id) removeCategory(id);
 }
 
 /* ---------------------------- 生日页 ---------------------------- */

@@ -43,6 +43,7 @@ function startEditor(target, kind, preset) {
         ? [{ unit: 'day', n: notify.defaultLead, time: notify.defaultTime }]
         : [],
     calOpen: !target,
+    moreOpen: false,
     lunarInvalid: false,
     viewY: d.y,
     viewM: d.m
@@ -75,6 +76,7 @@ function startEditor(target, kind, preset) {
   $('#saveBtn').textContent = isBirth ? '保存生日' : '保存';
   $('#jumpPanel').hidden = true;
   $('.cal-title').setAttribute('aria-expanded', 'false');
+  setMoreOpen(false);
   renderEditor();
   $('#editorScroll').scrollTop = 0;
   openLayer($('#editorLayer'));
@@ -96,6 +98,67 @@ function renderEditor() {
   renderBirthPreview();
   renderRemindChips();
   renderCalWrap();
+  renderMore();
+}
+
+/* 折叠的「更多设置」：默认收起，标题下面用一行摘要说明已经选了什么 */
+function setMoreOpen(open) {
+  if (!editor) return;
+  editor.moreOpen = !!open;
+  const wrap = $('#moreWrap');
+  wrap.dataset.open = editor.moreOpen ? 'true' : 'false';
+  const toggle = $('#moreToggle');
+  toggle.setAttribute('aria-expanded', String(editor.moreOpen));
+  toggle.classList.toggle('open', editor.moreOpen);
+}
+
+function toggleMore() {
+  if (!editor) return;
+  setMoreOpen(!editor.moreOpen);
+}
+
+function moreSummaryText() {
+  if (!editor) return '';
+  const bits = [];
+  if (editor.kind === 'birthday') {
+    bits.push(editor.birthYear ? `出生 ${editor.birthYear} 年` : '未填出生年份');
+  } else {
+    const cat1 = state.cats.find((c) => c.id === editor.cat1);
+    if (cat1) {
+      const cat2 = state.cats.find((c) => c.id === editor.cat2);
+      bits.push(cat2 ? `${cat1.name} / ${cat2.name}` : cat1.name);
+    }
+    if (editor.time) bits.push(`截止 ${editor.time}`);
+    const label = repeatLabel({
+      repeat: editorRepeatKind(),
+      interval: editor.interval,
+      lunar: editor.lunar,
+      lunarDay: editor.lunar ? editor.lunar.d : 1
+    });
+    if (label) bits.push(label);
+  }
+  const reminds = normalizeReminds(editor.reminds);
+  if (reminds.length === 1) bits.push(`提醒 ${remindLabel(reminds[0])}`);
+  else if (reminds.length > 1) bits.push(`提醒 ${reminds.length} 条`);
+  if (editor.kind !== 'birthday' && editor.note.trim()) bits.push('有备注');
+  return bits.join(' · ');
+}
+
+function renderMore() {
+  if (!editor) return;
+  const wrap = $('#moreWrap');
+  wrap.dataset.open = editor.moreOpen ? 'true' : 'false';
+  const toggle = $('#moreToggle');
+  toggle.setAttribute('aria-expanded', String(editor.moreOpen));
+  toggle.classList.toggle('open', editor.moreOpen);
+  const summary = moreSummaryText();
+  const placeholder = editor.kind === 'birthday' ? '出生年份 · 提醒' : '分类 · 重复 · 提醒 · 备注';
+  $('#moreSummary').textContent = summary || placeholder;
+  toggle.classList.toggle('has-value', !!summary);
+  toggle.setAttribute(
+    'aria-label',
+    `${editor.moreOpen ? '收起' : '展开'}更多设置${summary ? `：${summary}` : ''}`
+  );
 }
 
 /* 编辑器底部提示：随日期与模式变化，明确边界行为 */
@@ -159,6 +222,7 @@ function renderRepeat() {
     note.textContent = `下一次：${fullDateWeek(nextOccurrenceDate(editorEvent()))}`;
   }
   note.hidden = !note.textContent;
+  renderMore();
 }
 
 /* 提醒下的一行：天数提醒带时间，分钟提醒按截止时刻，自定义天数可改数字 */
@@ -210,6 +274,7 @@ function renderRemindChips() {
   if (hint) hint.hidden = !!editor.time;
   $('#remindNote').hidden = !cur.length || notifPerm === 'granted';
   renderAtTimeSwitch();
+  renderMore();
 }
 
 function birthPreviewText() {
@@ -600,6 +665,7 @@ function renderChips() {
   } else {
     $('#chip2').innerHTML = '';
   }
+  renderMore();
 }
 
 function pickDate(ds) {
