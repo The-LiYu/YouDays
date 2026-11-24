@@ -2,6 +2,11 @@
 
 /* ---------------------------- 交互 ---------------------------- */
 
+let suppressTodoClick = false;
+let todoPressTimer = 0;
+let todoPressPoint = null;
+let todoDrag = null;
+
 function renderAll() {
   renderTopbar();
   renderHome();
@@ -110,10 +115,41 @@ document.addEventListener('click', (event) => {
       if (editor && editor.id) deleteBirthday(editor.id);
       break;
     case 'toggle-todo':
+      if (suppressTodoClick) {
+        suppressTodoClick = false;
+        break;
+      }
       toggleTodo(el.dataset.id);
       break;
     case 'delete-todo':
       deleteTodo(el.dataset.id);
+      break;
+    case 'toggle-pin-todo':
+      togglePinTodo(el.dataset.id);
+      break;
+    case 'open-todo-sheet':
+      openTodoSheet(el.dataset.id);
+      break;
+    case 'todo-close':
+      closeTodoSheet();
+      break;
+    case 'todo-toggle-pin':
+      if (todoSheetId) togglePinTodo(todoSheetId);
+      break;
+    case 'todo-toggle-remind':
+      toggleTodoRemind();
+      break;
+    case 'todo-clear-due':
+      clearTodoDue();
+      break;
+    case 'todo-delete-sheet':
+      deleteTodoSheetItem();
+      break;
+    case 'toggle-todo-archive':
+      toggleTodoArchive();
+      break;
+    case 'clear-archive':
+      clearArchivedTodos();
       break;
     case 'clear-done':
       clearDoneTodos();
@@ -149,6 +185,15 @@ document.addEventListener('click', (event) => {
       break;
     case 'export-copy':
       copyExportText();
+      break;
+    case 'share-event':
+      shareEventCard(state.events.find((e) => e.id === el.dataset.id));
+      break;
+    case 'share-close':
+      closeShareLayer();
+      break;
+    case 'share-save':
+      saveShareImage();
       break;
     case 'remind-close':
       closeRemindSheet();
@@ -431,6 +476,9 @@ document.addEventListener('click', (event) => {
     case 'dav-restore':
       restoreCloud();
       break;
+    case 'restore-version':
+      restoreCloudVersion(el.dataset.file);
+      break;
     case 'dav-disconnect':
       disconnectCloud();
       break;
@@ -447,6 +495,8 @@ $$('.layer').forEach((layer) => {
     else if (layer.id === 'syncLayer') closeSyncSheet();
     else if (layer.id === 'settingsLayer') closeSettingsSheet();
     else if (layer.id === 'exportLayer') closeExportLayer();
+    else if (layer.id === 'shareLayer') closeShareLayer();
+    else if (layer.id === 'todoSheetLayer') closeTodoSheet();
     else if (layer.id === 'remindLayer') closeRemindSheet();
     else if (layer.id === 'todayLayer') closeTodaySheet();
     else if (layer.id === 'confirmLayer') resolveConfirm(false);
@@ -572,6 +622,8 @@ function closeTopLayer() {
   else if (el.id === 'remindLayer') closeRemindSheet();
   else if (el.id === 'settingsLayer') closeSettingsSheet();
   else if (el.id === 'exportLayer') closeExportLayer();
+  else if (el.id === 'shareLayer') closeShareLayer();
+  else if (el.id === 'todoSheetLayer') closeTodoSheet();
   else if (el.id === 'editorLayer') closeEditor();
   return true;
 }
@@ -607,6 +659,20 @@ function openReminderTarget(extra) {
     openBirthdayEditor(b);
     return true;
   }
+  if (extra.kind === 'todo') {
+    const todo = state.todos.find((item) => item.id === extra.id);
+    if (!todo) return false;
+    switchView('todo');
+    window.setTimeout(() => {
+      const row = document.querySelector(`.todo-row[data-id="${todo.id}"]`);
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+        row.classList.add('flash');
+        window.setTimeout(() => row.classList.remove('flash'), 1800);
+      }
+    }, 260);
+    return true;
+  }
   const ev = state.events.find((item) => item.id === extra.id);
   if (!ev) return false;
   openDetail(ev.id);
@@ -620,6 +686,95 @@ if (notifPlugin && notifPlugin.addListener) {
     const extra = payload && payload.extra;
     if (!extra) return;
     openReminderTarget(extra);
+  });
+}
+
+/* 待办：长按拖拽排序；行尾「⋯」打开设置（置顶 / 截止日 / 当天提醒） */
+document.addEventListener('pointerdown', (event) => {
+  const row = event.target.closest('#todoBody .todo-row:not(.done)');
+  if (!row || event.button > 0) return;
+  /* 勾选、图钉和「⋯」各自有自己的操作，不参与拖拽 */
+  if (event.target.closest('.todo-check, .mini-btn, [data-act="toggle-todo"]')) return;
+  const id = row.dataset.id;
+  todoPressPoint = { id, x: event.clientX, y: event.clientY, row, pointerId: event.pointerId };
+  window.clearTimeout(todoPressTimer);
+  todoPressTimer = window.setTimeout(() => {
+    if (!todoPressPoint) return;
+    const point = todoPressPoint;
+    todoDrag = point;
+    row.classList.add('dragging');
+    suppressTodoClick = true;
+    try {
+      row.setPointerCapture(point.pointerId);
+    } catch (err) {
+      /* 部分 WebView 不支持捕获，文档级 pointermove 仍然可用 */
+    }
+    if (navigator.vibrate) navigator.vibrate(12);
+  }, 420);
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (todoDrag) {
+    event.preventDefault();
+    const row = todoDrag.row;
+    const list = row.parentElement;
+    if (!list) return;
+    if (event.clientY < 110) window.scrollBy(0, -14);
+    else if (event.clientY > window.innerHeight - 150) window.scrollBy(0, 14);
+    const under = document.elementFromPoint(event.clientX, event.clientY);
+    const target = under && under.closest('#todoBody .todo-row:not(.done)');
+    if (!target || target === row || target.parentElement !== list) return;
+    /* 置顶项和非置顶项各自成组，拖拽不跨组，避免与「置顶始终靠前」打架 */
+    if (target.classList.contains('pinned') !== row.classList.contains('pinned')) return;
+    const rect = target.getBoundingClientRect();
+    const after = event.clientY > rect.top + rect.height / 2;
+    const next = after ? target.nextElementSibling : target;
+    if (next === row || (next && next === row.nextElementSibling && after)) return;
+    list.insertBefore(row, after ? target.nextElementSibling : target);
+    return;
+  }
+  if (!todoPressPoint) return;
+  if (Math.abs(event.clientX - todoPressPoint.x) > 12 || Math.abs(event.clientY - todoPressPoint.y) > 12) {
+    window.clearTimeout(todoPressTimer);
+    todoPressPoint = null;
+  }
+});
+
+function endTodoPress() {
+  window.clearTimeout(todoPressTimer);
+  if (todoDrag) {
+    const { row } = todoDrag;
+    const rows = [...row.parentElement.querySelectorAll('.todo-row')];
+    /* 视觉顺序写回 order：越靠上 order 越大，重渲染后保持不变 */
+    rows.forEach((el, index) => {
+      const todo = state.todos.find((t) => t.id === el.dataset.id);
+      if (todo) todo.order = rows.length - index;
+    });
+    row.classList.remove('dragging');
+    persist({ skipNotify: true });
+    renderTodo();
+    renderTopbar();
+    todoDrag = null;
+    window.setTimeout(() => {
+      suppressTodoClick = false;
+    }, 380);
+  }
+  todoPressPoint = null;
+}
+
+document.addEventListener('pointerup', endTodoPress);
+document.addEventListener('pointercancel', endTodoPress);
+document.addEventListener(
+  'touchmove',
+  (event) => {
+    if (todoDrag && event.cancelable) event.preventDefault();
+  },
+  { passive: false }
+);
+
+if ($('#todoDue')) {
+  $('#todoDue').addEventListener('change', () => {
+    if (todoSheetId) setTodoDue($('#todoDue').value);
   });
 }
 

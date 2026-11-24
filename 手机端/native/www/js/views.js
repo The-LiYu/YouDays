@@ -722,39 +722,162 @@ function renderBirth() {
 
 /* ---------------------------- 待办页 ---------------------------- */
 
+const TODO_ARCHIVE_MS = 7 * 24 * 60 * 60 * 1000;
+let todoSheetId = null;
+
 function todoStats() {
   const done = state.todos.filter((t) => t.done).length;
   return { open: state.todos.length - done, done };
 }
 
+function todoDueText(t) {
+  if (!t.due) return '';
+  const diff = diffFromToday(t.due);
+  if (diff === 0) return '今天截止';
+  if (diff === 1) return '明天截止';
+  if (diff < 0) return `已过期 ${-diff} 天`;
+  return `${shortDate(t.due)} 截止`;
+}
+
 function todoRowHTML(t) {
-  return `<div class="todo-row${t.done ? ' done' : ''}" data-id="${t.id}">
+  const meta = [];
+  if (t.pinned && !t.done) meta.push('<span class="todo-tag pin">置顶</span>');
+  if (t.due) {
+    const late = !t.done && diffFromToday(t.due) < 0;
+    meta.push(`<span class="todo-tag${late ? ' late' : ''}">${esc(todoDueText(t))}${t.remind ? ' · 提醒' : ''}</span>`);
+  }
+  return `<div class="todo-row${t.done ? ' done' : ''}${t.pinned && !t.done ? ' pinned' : ''}" data-id="${t.id}">
     <button class="todo-check" data-act="toggle-todo" data-id="${t.id}" role="checkbox" aria-checked="${t.done}" aria-label="${t.done ? '标记为未完成' : '标记为完成'}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-8.5"/></svg>
     </button>
-    <button class="todo-text" data-act="toggle-todo" data-id="${t.id}">${esc(t.text)}</button>
-    <button class="mini-btn del" data-act="delete-todo" data-id="${t.id}" aria-label="删除待办">${ICONS.trash}</button>
+    <span class="todo-main">
+      <button class="todo-text" data-act="toggle-todo" data-id="${t.id}">${esc(t.text)}</button>
+      ${meta.length ? `<span class="todo-meta">${meta.join('')}</span>` : ''}
+    </span>
+    <button class="mini-btn pin${t.pinned && !t.done ? ' on' : ''}" data-act="toggle-pin-todo" data-id="${t.id}" aria-label="${t.pinned ? '取消置顶' : '置顶'}" ${t.done ? 'hidden' : ''}>${ICONS.pin}</button>
+    <button class="mini-btn more" data-act="open-todo-sheet" data-id="${t.id}" aria-label="待办设置">⋯</button>
   </div>`;
+}
+
+function todoSort(a, b) {
+  return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.order - a.order || b.createdAt - a.createdAt;
 }
 
 function renderTodo() {
   const host = $('#todoBody');
-  const open = state.todos.filter((t) => !t.done).sort((a, b) => b.createdAt - a.createdAt);
+  const open = state.todos.filter((t) => !t.done).sort(todoSort);
   const done = state.todos.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const now = Date.now();
+  const recent = done.filter((t) => now - (t.doneAt || 0) <= TODO_ARCHIVE_MS);
+  const archived = done.filter((t) => now - (t.doneAt || 0) > TODO_ARCHIVE_MS);
+  const archiveOpen = !!state.collapsed['todo:archive'];
   let html = `<div class="section-head">
       <h2>待办<span class="sub">${open.length} 件</span></h2>
     </div>
     <div class="todo-card${open.length ? '' : ' is-empty'}">
       ${open.length ? open.map(todoRowHTML).join('') : '<p class="todo-empty">暂时没有待办，在上面写一件吧。</p>'}
     </div>`;
-  if (done.length) {
+  if (recent.length) {
     html += `<div class="section-head">
-      <h2>已完成<span class="sub">${done.length} 件</span></h2>
+      <h2>已完成<span class="sub">最近 7 天 · ${recent.length} 件</span></h2>
       <div class="section-actions"><button class="link-btn" data-act="clear-done">清空</button></div>
     </div>
-    <div class="todo-card done-card">${done.map(todoRowHTML).join('')}</div>`;
+    <div class="todo-card done-card">${recent.map(todoRowHTML).join('')}</div>`;
+  }
+  if (archived.length) {
+    html += `<div class="section-head">
+      <h2>归档<span class="sub">${archived.length} 件</span></h2>
+      <div class="section-actions"><button class="link-btn" data-act="toggle-todo-archive">${archiveOpen ? '收起' : '展开'}</button></div>
+    </div>`;
+    if (archiveOpen) {
+      html += `<div class="todo-card archive-card">${archived.map(todoRowHTML).join('')}</div>
+        <p class="page-note"><button class="link-btn" data-act="clear-archive">清空归档</button> · 归档超过 7 天，清空后无法恢复</p>`;
+    }
   }
   host.innerHTML = html;
+}
+
+function toggleTodoArchive() {
+  state.collapsed['todo:archive'] = !state.collapsed['todo:archive'];
+  persist({ skipCloud: true, skipNotify: true });
+  renderTodo();
+}
+
+function togglePinTodo(id) {
+  const todo = state.todos.find((t) => t.id === id);
+  if (!todo || todo.done) return;
+  todo.pinned = !todo.pinned;
+  persist({ skipNotify: true });
+  renderTodo();
+  renderTopbar();
+  if (todoSheetId === id) renderTodoSheet();
+  toast(todo.pinned ? '已置顶' : '已取消置顶');
+}
+
+function openTodoSheet(id) {
+  const todo = state.todos.find((t) => t.id === id);
+  if (!todo) return;
+  todoSheetId = id;
+  renderTodoSheet();
+  openLayer($('#todoSheetLayer'));
+}
+
+function renderTodoSheet() {
+  const todo = state.todos.find((t) => t.id === todoSheetId);
+  if (!todo) return;
+  $('#todoSheetText').textContent = todo.text;
+  $('#todoDue').value = todo.due || '';
+  $('#todoPinRow').setAttribute('aria-checked', String(todo.pinned && !todo.done));
+  $('#todoPinRow').querySelector('.switch').dataset.on = String(todo.pinned && !todo.done);
+  $('#todoRemindRow').setAttribute('aria-checked', String(todo.remind));
+  $('#todoRemindRow').querySelector('.switch').dataset.on = String(todo.remind);
+  $('#todoRemindRow').disabled = !todo.due;
+  $('#todoRemindHint').textContent = todo.due ? '按默认提醒时间发送' : '先选一个截止日期';
+  $('#todoSheetDelete').textContent = todo.done ? '删除这条已完成待办' : '删除这条待办';
+}
+
+function closeTodoSheet() {
+  closeLayer($('#todoSheetLayer'));
+  todoSheetId = null;
+}
+
+function setTodoDue(value) {
+  const todo = state.todos.find((t) => t.id === todoSheetId);
+  if (!todo) return;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
+  todo.due = date;
+  if (!date) todo.remind = false;
+  persist();
+  renderTodo();
+  renderTodoSheet();
+  renderTopbar();
+  if (date) toast(`截止日：${shortDate(date)}`);
+  else toast('已清除截止日');
+}
+
+function clearTodoDue() {
+  setTodoDue('');
+}
+
+function toggleTodoRemind() {
+  const todo = state.todos.find((t) => t.id === todoSheetId);
+  if (!todo) return;
+  if (!todo.due) {
+    toast('先选一个截止日期');
+    return;
+  }
+  todo.remind = !todo.remind;
+  persist();
+  renderTodo();
+  renderTodoSheet();
+  renderTopbar();
+  toast(todo.remind ? '截止日当天会提醒' : '已关闭当天提醒');
+}
+
+async function deleteTodoSheetItem() {
+  const id = todoSheetId;
+  closeTodoSheet();
+  if (id) await deleteTodo(id);
 }
 
 function addTodo() {
@@ -806,19 +929,37 @@ async function deleteTodo(id) {
 }
 
 async function clearDoneTodos() {
-  const count = state.todos.filter((t) => t.done).length;
-  if (!count) return;
+  const now = Date.now();
+  const recent = state.todos.filter((t) => t.done && now - (t.doneAt || 0) <= TODO_ARCHIVE_MS);
+  if (!recent.length) return;
   const ok = await askConfirm({
-    title: '清空已完成？',
-    text: `${count} 条已完成的待办会被删除，未完成的不受影响。`,
+    title: '清空最近完成？',
+    text: `最近 7 天完成的 ${recent.length} 条待办会被删除，归档里的和未完成的不受影响。`,
     okText: '清空'
   });
   if (!ok) return;
-  state.todos = state.todos.filter((t) => !t.done);
+  state.todos = state.todos.filter((t) => !(t.done && now - (t.doneAt || 0) <= TODO_ARCHIVE_MS));
   persist({ skipNotify: true });
   renderTodo();
   renderTopbar();
   toast('已清空');
+}
+
+async function clearArchivedTodos() {
+  const now = Date.now();
+  const archived = state.todos.filter((t) => t.done && now - (t.doneAt || 0) > TODO_ARCHIVE_MS);
+  if (!archived.length) return;
+  const ok = await askConfirm({
+    title: '清空归档？',
+    text: `${archived.length} 条超过 7 天的已完成待办会被永久删除，无法恢复。`,
+    okText: '清空归档'
+  });
+  if (!ok) return;
+  state.todos = state.todos.filter((t) => !(t.done && now - (t.doneAt || 0) > TODO_ARCHIVE_MS));
+  persist({ skipNotify: true });
+  renderTodo();
+  renderTopbar();
+  toast('归档已清空');
 }
 
 /* ---------------------------- 详情 ---------------------------- */
@@ -904,6 +1045,7 @@ function repeatDetailText(ev, shown) {
 
 function detailActionsHTML(ev) {
   return `<button class="ghost" data-act="edit-event" data-id="${ev.id}">编辑</button>
+    <button class="ghost" data-act="share-event" data-id="${ev.id}">分享</button>
     <button class="ghost danger-text" data-act="delete-event" data-id="${ev.id}">删除</button>`;
 }
 

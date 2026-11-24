@@ -1113,7 +1113,7 @@ await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()")
 await sleep(450);
 results.settingsOpen = await evaluate("!!document.querySelector('#settingsLayer.open')");
 results.settingsVersion = await evaluate("document.querySelector('#settingsVersionValue').textContent");
-results.settingsRows = await evaluate("document.querySelectorAll('.set-row').length");
+results.settingsRows = await evaluate("document.querySelectorAll('#settingsLayer .set-row').length");
 results.settingsBackupHint = await evaluate("document.querySelector('#settingsBackupHint').textContent");
 results.backupPayload = await evaluate(`(() => {
   const p = makeBackupPayload();
@@ -1140,15 +1140,57 @@ results.icsCalendar = await evaluate(`(() => {
     crlf: ics.includes('\\r\\n')
   };
 })()`);
+
+// 分享卡片：尺寸、绘制内容与预览层
+results.shareCard = await evaluate(`(() => {
+  const ev = state.events.find((e) => e.name.includes('小满')) || state.events[0];
+  const canvas = drawShareCard(ev);
+  const pixels = canvas.toDataURL('image/png');
+  return { w: canvas.width, h: canvas.height, painted: pixels.length > 20000 };
+})()`);
 await evaluate("document.querySelector('[data-act=\"settings-close\"]').click()");
 await sleep(350);
+await evaluate("openDetail(state.events[0].id)");
+await sleep(400);
+await evaluate(`(() => {
+  Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+  Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
+})()`);
+await evaluate("document.querySelector('[data-act=\"share-event\"]').click()");
+for (let i = 0; i < 20; i += 1) {
+  if (await evaluate("document.querySelector('#shareLayer').classList.contains('open')")) break;
+  await sleep(300);
+}
+await sleep(700);
+results.shareLayer = await evaluate(`(() => {
+  const layer = document.querySelector('#shareLayer');
+  const img = document.querySelector('#shareImage');
+  const sheet = layer.querySelector('.share-sheet');
+  const cs = getComputedStyle(layer);
+  const ss = getComputedStyle(sheet);
+  return {
+    open: !!layer && layer.classList.contains('open'),
+    src: !!img && img.src.startsWith('blob:'),
+    layerOpacity: cs.opacity,
+    sheetBg: ss.backgroundColor,
+    sheetOpacity: ss.opacity,
+    sheetTransform: ss.transform
+  };
+})()`);
+await shot('23-share-card');
+await evaluate("document.querySelector('[data-act=\"share-close\"]').click()");
+await sleep(350);
+await evaluate("closeDetail()");
+await sleep(300);
 
 // 删除待办后 5 秒内可撤销
 await evaluate("document.querySelector('.tab[data-view=\"todo\"]').click()");
 await sleep(400);
 results.todoBeforeUndo = await evaluate("document.querySelectorAll('.todo-row').length");
-await evaluate("document.querySelector('.todo-row .mini-btn.del').click()");
-await sleep(350);
+await evaluate("document.querySelector('.todo-row .mini-btn.more').click()");
+await sleep(400);
+await evaluate("document.querySelector('[data-act=\"todo-delete-sheet\"]').click()");
+await sleep(400);
 await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(450);
 results.undoToast = await evaluate("!!document.querySelector('#toast.show') && !document.querySelector('.toast-act').hidden");
@@ -1156,6 +1198,80 @@ results.todoAfterDelete = await evaluate("document.querySelectorAll('.todo-row')
 await evaluate("document.querySelector('.toast-act').click()");
 await sleep(400);
 results.todoAfterUndo = await evaluate("document.querySelectorAll('.todo-row').length");
+
+// 待办：置顶、截止日与当天提醒、归档
+await evaluate(`(() => {
+  if (!state.todos.some((t) => !t.done)) {
+    state.todos.push(normalizeTodo({ id: uid('t_'), text: '置顶测试', createdAt: Date.now() }));
+    persist({ skipNotify: true });
+    renderTodo();
+  }
+})()`);
+results.todoPin = await evaluate(`(() => {
+  const open = state.todos.filter((t) => !t.done).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
+  const target = open[0];
+  togglePinTodo(target.id);
+  const row = document.querySelector('.todo-row[data-id="' + target.id + '"]');
+  return {
+    pinned: state.todos.find((t) => t.id === target.id).pinned,
+    first: document.querySelector('.todo-row:not(.done)')?.dataset.id === target.id,
+    tag: !!row?.querySelector('.todo-tag.pin')
+  };
+})()`);
+await sleep(300);
+await evaluate("openTodoSheet(state.todos.filter((t) => !t.done)[0].id)");
+await sleep(350);
+await evaluate(`(() => {
+  const input = document.querySelector('#todoDue');
+  input.value = dayToYmd(dayIndex(todayStr()) + 1);
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+})()`);
+await sleep(350);
+await evaluate("document.querySelector('#todoRemindRow').click()");
+await sleep(400);
+results.todoDue = await evaluate(`(() => {
+  const todo = state.todos.find((t) => !t.done && t.due);
+  const plan = reminderPlan().find((p) => p.extra && p.extra.kind === 'todo' && p.extra.id === todo.id);
+  return { due: todo.due, remind: todo.remind, planned: !!plan, body: plan?.body };
+})()`);
+await evaluate("document.querySelector('[data-act=\"todo-close\"]').click()");
+await sleep(350);
+results.todoArchive = await evaluate(`(() => {
+  const done = state.todos.find((t) => t.done);
+  if (done) done.doneAt = Date.now() - 8 * 24 * 3600 * 1000;
+  renderTodo();
+  const section = [...document.querySelectorAll('.section-head h2')].some((h) => h.textContent.includes('归档'));
+  if (section) toggleTodoArchive();
+  const expanded = document.querySelectorAll('.archive-card .todo-row').length;
+  const recent = document.querySelectorAll('.done-card .todo-row').length;
+  return { section, expanded, recent };
+})()`);
+
+// 待办：长按拖拽排序（把最后一条未置顶项拖到最上面）
+results.todoDrag = await evaluate(`(async () => {
+  if (state.todos.filter((t) => !t.done && !t.pinned).length < 2) {
+    ['拖拽测试一', '拖拽测试二'].forEach((text, i) => {
+      state.todos.push(normalizeTodo({ id: uid('t_'), text, createdAt: Date.now() + i }));
+    });
+    persist({ skipNotify: true });
+    renderTodo();
+  }
+  const card = document.querySelector('.todo-card:not(.done-card):not(.archive-card)');
+  const open = [...card.querySelectorAll('.todo-row:not(.pinned)')];
+  if (open.length < 2) return { ok: false, reason: 'not enough rows' };
+  const first = open[0];
+  const last = open[open.length - 1];
+  const from = last.getBoundingClientRect();
+  const to = first.getBoundingClientRect();
+  last.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, isPrimary: true, clientX: from.left + 6, clientY: from.top + from.height / 2 }));
+  await new Promise((r) => setTimeout(r, 470));
+  document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 1, clientX: to.left + 8, clientY: to.top + 4 }));
+  document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1, clientX: to.left + 8, clientY: to.top + 4 }));
+  await new Promise((r) => setTimeout(r, 420));
+  const rows = [...document.querySelector('.todo-card:not(.done-card):not(.archive-card)').querySelectorAll('.todo-row:not(.pinned)')];
+  const todo = state.todos.find((t) => t.id === last.dataset.id);
+  return { ok: true, moved: rows[0]?.dataset.id === last.dataset.id, order: todo.order, persisted: JSON.parse(localStorage.getItem('youri.state.v1')).todos.find((t) => t.id === last.dataset.id)?.order === todo.order };
+})()`);
 
 // 提醒页显示 100 条上限
 await evaluate("document.querySelector('.tab[data-view=\"home\"]').click()");

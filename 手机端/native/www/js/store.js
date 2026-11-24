@@ -169,10 +169,15 @@ function normalizeBirthday(b) {
 
 function normalizeTodo(t) {
   const done = !!t.done;
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(t.due || '') ? t.due : '';
   return {
     id: t.id || uid('t_'),
     text: String(t.text || '').slice(0, 80),
     done,
+    pinned: !done && !!t.pinned,
+    due,
+    remind: !!due && !!t.remind,
+    order: Number.isFinite(Number(t.order)) ? Number(t.order) : Number(t.createdAt) || 0,
     createdAt: t.createdAt || Date.now(),
     doneAt: done ? Number(t.doneAt) || Date.now() : 0
   };

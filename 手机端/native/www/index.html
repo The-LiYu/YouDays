@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#F6F2EB">
-<meta name="app-version" content="1.4.1">
+<meta name="app-version" content="1.5.0">
 <meta name="format-detection" content="telephone=no">
 <title>优日</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -243,6 +243,39 @@
   </section>
 </div>
 
+<!-- 待办设置（置顶 / 截止日 / 当天提醒） -->
+<div class="layer" id="todoSheetLayer" hidden>
+  <section class="sheet todo-sheet" role="dialog" aria-modal="true" aria-labelledby="todoSheetTitle">
+    <div class="grabber"></div>
+    <header class="sheet-head inline">
+      <button class="text-btn" data-act="todo-close">取消</button>
+      <h2 id="todoSheetTitle">待办设置</h2>
+      <span class="head-ghost"></span>
+    </header>
+    <div class="sheet-scroll">
+      <p class="todo-sheet-text" id="todoSheetText"></p>
+      <div class="set-group">
+        <button class="set-row" id="todoPinRow" data-act="todo-toggle-pin" role="switch" aria-checked="false">
+          <span class="set-main"><b>置顶</b><small>置顶后排在未完成列表最上面</small></span>
+          <span class="switch" data-on="false"></span>
+        </button>
+        <div class="set-row static">
+          <span class="set-main"><b>截止日期</b><small>只用于提醒；不填也能正常使用</small></span>
+          <input class="todo-date" id="todoDue" type="date" aria-label="截止日期">
+        </div>
+        <button class="set-row" id="todoRemindRow" data-act="todo-toggle-remind" role="switch" aria-checked="false">
+          <span class="set-main"><b>当天提醒</b><small id="todoRemindHint">按默认提醒时间发送</small></span>
+          <span class="switch" data-on="false"></span>
+        </button>
+      </div>
+      <p class="page-note"><button class="link-btn" data-act="todo-clear-due">清除截止日</button> · 到点后会发送一条系统通知</p>
+    </div>
+    <div class="sheet-foot">
+      <button class="ghost danger-text" id="todoSheetDelete" data-act="todo-delete-sheet">删除这条待办</button>
+    </div>
+  </section>
+</div>
+
 <!-- 设置（版本 / 隐私 / 备份 / 提醒 / 同步入口） -->
 <div class="layer" id="settingsLayer" hidden>
   <section class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -255,7 +288,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.2h4.6M14.4 7.2H20"/><circle cx="11.5" cy="7.2" r="2.2"/><path d="M4 16.8h4.6M14.4 16.8H20"/><circle cx="11.5" cy="16.8" r="2.2"/></svg>
       </div>
       <h2 id="settingsTitle">设置</h2>
-      <p id="settingsVersion">优日 1.4.1</p>
+      <p id="settingsVersion">优日 1.5.0</p>
     </header>
     <div class="sheet-scroll">
       <p class="set-group-title">备份与迁移</p>
@@ -320,7 +353,7 @@
       <div class="set-group">
         <div class="set-row static">
           <span class="set-main"><b>版本</b></span>
-          <span class="set-value" id="settingsVersionValue">1.4.1</span>
+          <span class="set-value" id="settingsVersionValue">1.5.0</span>
         </div>
         <div class="set-row static">
           <span class="set-main"><b>数据存在哪里</b><small>只保存在本机；只有你主动开启坚果云同步时，才会把快照传到自己的网盘。</small></span>
@@ -351,7 +384,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h9.3a3.6 3.6 0 0 0 .5-7.2A5 5 0 0 0 7.3 10.2 4.1 4.1 0 0 0 7 18.5Z"/><path d="M12 15.2v-4M10.4 12.8 12 11.2l1.6 1.6"/></svg>
       </div>
       <h2 id="syncTitle">同步与备份</h2>
-      <p>把日子备份到坚果云，换手机也能找回。</p>
+      <p>备份到坚果云或自己的 WebDAV，换手机也能找回。</p>
     </header>
     <div class="sheet-scroll">
       <div class="cloud-status" id="cloudStatus" data-state="off">
@@ -363,18 +396,22 @@
       </div>
 
       <div class="field">
-        <label for="davUser">坚果云账号</label>
-        <input id="davUser" type="email" inputmode="email" autocomplete="username" placeholder="you@example.com">
+        <label for="davBase">服务器地址 <span class="hint">留空用坚果云</span></label>
+        <input id="davBase" type="url" autocomplete="off" spellcheck="false" placeholder="https://dav.jianguoyun.com/dav">
+      </div>
+      <div class="field">
+        <label for="davUser">账号</label>
+        <input id="davUser" type="text" inputmode="email" autocomplete="username" placeholder="坚果云邮箱 / Nextcloud 用户名">
       </div>
       <div class="field">
         <label for="davPass">应用密码 <span class="hint">不是登录密码</span></label>
         <div class="secret-field">
-          <input id="davPass" type="password" autocomplete="current-password" placeholder="在坚果云「安全选项」中生成">
+          <input id="davPass" type="password" autocomplete="current-password" placeholder="在网盘「安全选项」中生成">
           <button class="secret-toggle" data-act="toggle-pass" id="passToggle">显示</button>
         </div>
       </div>
       <div class="field">
-        <label for="davPath">备份文件 <span class="hint">坚果云根目录</span></label>
+        <label for="davPath">备份文件 <span class="hint">服务器根目录下的路径</span></label>
         <input id="davPath" type="text" autocomplete="off" value="/youri-backup.json" spellcheck="false">
       </div>
 
@@ -397,10 +434,18 @@
         <button class="ghost danger-text" data-act="dav-disconnect" id="davDisconnectBtn" hidden>断开连接</button>
       </div>
 
+      <div class="cloud-versions" id="cloudVersions" hidden>
+        <div class="section-head">
+          <h2>历史版本<span class="sub">最近 7 份</span></h2>
+        </div>
+        <div class="version-list" id="cloudVersionList"></div>
+      </div>
+
       <details class="cloud-help">
         <summary>如何获取应用密码？</summary>
         <p>坚果云网页版 → 右上角账户信息 → 安全选项 → 添加应用密码。</p>
-        <p>账号与应用密码只保存在本机，仅用于访问你自己的坚果云 WebDAV，可随时在坚果云撤销。若忘记密码，重新生成一个即可。</p>
+        <p>Nextcloud / InfiniCLOUD 等也可以：填服务器地址、账号和应用密码，备份路径相对服务器根目录。</p>
+        <p>账号与应用密码只保存在本机，仅用于访问你自己的 WebDAV，可随时在网盘撤销。应用密码会以明文存在本机 WebView 存储里，请只填应用密码，不要填网盘登录密码。</p>
       </details>
     </div>
   </section>
@@ -528,6 +573,25 @@
   </section>
 </div>
 
+<!-- 分享卡片预览 -->
+<div class="layer" id="shareLayer" hidden>
+  <section class="sheet share-sheet" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="grabber"></div>
+    <header class="sheet-head inline">
+      <button class="text-btn" data-act="share-close">关闭</button>
+      <h2 id="shareTitle">分享卡片</h2>
+      <span class="head-ghost"></span>
+    </header>
+    <div class="sheet-scroll">
+      <div class="share-preview"><img id="shareImage" alt="日子分享卡片"></div>
+      <p class="modal-note">长按图片可以保存到相册；也可以点下面的按钮下载。</p>
+    </div>
+    <div class="sheet-foot">
+      <button class="primary" data-act="share-save">保存图片</button>
+    </div>
+  </section>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-text"></span><button class="toast-act" type="button" hidden>撤销</button></div>
 
 <!-- 普通脚本按顺序加载，不引入构建步骤：常量/农历 → 状态 → 同步 → 通知 → 视图 → 编辑器 → 备份 → 设置 → 交互入口 -->
@@ -539,6 +603,7 @@
 <script src="js/editor.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/share.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

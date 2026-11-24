@@ -163,6 +163,12 @@ function reminderPlanAll() {
     addFor({ ...b, repeat: b.lunar ? 'lunarYearly' : 'yearly' }, birthTitle(b), '', { kind: 'birthday', id: b.id });
   });
 
+  /* 待办：只安排还没完成、且打开了「当天提醒」的截止日 */
+  state.todos.forEach((t) => {
+    if (t.done || !t.due || !t.remind) return;
+    push(t.text, t.due, { unit: 'day', n: 0, time: notify.time || '09:00' }, '', { kind: 'todo', id: t.id });
+  });
+
   return plan.sort((a, b) => a.at - b.at);
 }
 

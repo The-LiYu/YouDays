@@ -36,11 +36,12 @@ await new Promise((resolve) => staticServer.listen(PORT, '127.0.0.1', resolve));
 /* ------------------------------ mock WebDAV ------------------------------ */
 const AUTH = 'Basic ' + Buffer.from('test@example.com:app-pass').toString('base64');
 let stored = null;
+const davFiles = new Map();
 const davLog = [];
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, PROPFIND, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, DELETE, PROPFIND, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Depth');
 }
 
@@ -65,27 +66,35 @@ const davServer = http.createServer((req, res) => {
     return;
   }
 
-  if (url.pathname === '/dav/youri-backup.json') {
+  if (url.pathname.startsWith('/dav/')) {
     if (req.method === 'PUT') {
       let body = '';
       req.on('data', (chunk) => {
         body += chunk;
       });
       req.on('end', () => {
-        stored = body;
+        davFiles.set(url.pathname, body);
+        if (url.pathname.endsWith('/youri-backup.json')) stored = body;
         res.writeHead(201);
         res.end();
       });
       return;
     }
     if (req.method === 'GET') {
-      if (!stored) {
+      const file = davFiles.get(url.pathname);
+      if (file == null) {
         res.writeHead(404);
         res.end('not found');
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(stored);
+      res.end(file);
+      return;
+    }
+    if (req.method === 'DELETE') {
+      const existed = davFiles.delete(url.pathname);
+      res.writeHead(existed ? 204 : 404);
+      res.end();
       return;
     }
   }
@@ -274,6 +283,23 @@ results.cloudEventsAfterAuto = stored ? JSON.parse(stored).events.length : 0;
 results.eventsAfterAuto = await evaluate("document.querySelectorAll('.event').length");
 results.syncDot = await evaluate("document.querySelector('.sync-btn').dataset.sync");
 
+// 冲突提示：云端比上次同步更新时，不直接覆盖
+const remoteSnap = JSON.parse(stored);
+remoteSnap.savedAt = new Date(Date.now() + 15000).toISOString();
+stored = JSON.stringify(remoteSnap);
+davFiles.set('/dav/youri-backup.json', stored);
+await evaluate(`(() => {
+  state.events.push(normalizeEvent({ id: uid('e_'), name: '冲突测试', date: todayStr(), createdAt: Date.now() }));
+  persist();
+})()`);
+await sleep(3600);
+results.conflictPrompt = await evaluate("!!document.querySelector('#confirmLayer.open') && document.querySelector('#confirmTitle').textContent.includes('云端备份更新')");
+results.conflictCloudBefore = JSON.parse(stored).events.length;
+await evaluate("document.querySelector('[data-act=\"confirm-cancel\"]').click()");
+await sleep(600);
+results.conflictCloudAfter = JSON.parse(stored).events.length;
+results.conflictKept = results.conflictCloudBefore === results.conflictCloudAfter;
+
 // 关闭自动备份，删除本地一个日子，再从云端恢复
 await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()"); await sleep(350); await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(400);
@@ -303,6 +329,22 @@ results.eventsAfterRestore = await evaluate("document.querySelectorAll('.event')
 results.restoreMsg = await evaluate("document.querySelector('#cloudMsg').textContent");
 results.restoreLunar = await evaluate("JSON.parse(localStorage.getItem('youri.state.v1')).events.find((e) => e.name === '同步测试')?.lunar");
 
+// 历史版本：当天版本文件与索引，同步页可列出
+const stamp = `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}`;
+results.versionFileExists = davFiles.has(`/dav/youri-backup-${stamp}.json`);
+try {
+  results.versionIndexItems = JSON.parse(davFiles.get('/dav/youri-backup-versions.json') || '{}').items?.length || 0;
+} catch (err) {
+  results.versionIndexItems = 0;
+}
+await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()");
+await sleep(350);
+await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
+await sleep(900);
+results.versionRows = await evaluate("document.querySelectorAll('#cloudVersionList .version-row').length");
+await evaluate("document.querySelector('[data-act=\"sync-close\"]').click()");
+await sleep(350);
+
 // 断开连接
 await evaluate("document.querySelector('[data-act=\"dav-disconnect\"]').click()");
 await sleep(400);
@@ -310,6 +352,11 @@ await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(600);
 results.disconnectedStatus = await evaluate("document.querySelector('#cloudStatusTitle').textContent");
 results.cloudKey = await evaluate("localStorage.getItem('youri.cloud.v1')");
+results.customBaseValidation = await evaluate(`(() => ({
+  ok: validateSyncDraft({ base: 'https://cloud.example.com/remote.php/dav', email: 'alice', password: 'p' }) === '',
+  badBase: validateSyncDraft({ base: 'ftp://x', email: 'alice', password: 'p' }).includes('http'),
+  mailStillRequired: validateSyncDraft({ base: '', email: 'alice', password: 'p' }).includes('邮箱')
+}))()`);
 
 results.errors = errors;
 console.log(JSON.stringify(results, null, 2));
