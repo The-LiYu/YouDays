@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -24,6 +25,9 @@ import com.getcapacitor.BridgeActivity;
  *
  * 深色模式：窗口底色和状态栏图标颜色由网页通过 YouriTheme.setDark() 指定，
  * 网页加载前先按系统夜间模式给一个默认值，避免冷启动闪一下浅色。
+ * 系统深浅色切换时 Activity 因为声明了 uiMode 的 configChanges 不会重建，
+ * WebView 里的 prefers-color-scheme 也不会自己刷新，所以由 onConfigurationChanged
+ * 主动把新的状态推给网页（网页「跟随系统」时据此重新上色）。
  */
 public class MainActivity extends BridgeActivity {
 
@@ -46,6 +50,11 @@ public class MainActivity extends BridgeActivity {
                 public void setDark(final boolean dark) {
                     runOnUiThread(() -> applyDark(dark));
                 }
+
+                @JavascriptInterface
+                public boolean isDark() {
+                    return systemIsDark();
+                }
             }, "YouriTheme");
         }
 
@@ -64,6 +73,21 @@ public class MainActivity extends BridgeActivity {
                 ViewCompat.requestApplyInsets(child);
             }
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        boolean dark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        notifySystemTheme(dark);
+    }
+
+    /** 把系统深浅色状态推给网页，由网页按自己的主题设置决定要不要换色 */
+    private void notifySystemTheme(boolean dark) {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView == null) return;
+        String js = "window.YouriSystemTheme && window.YouriSystemTheme(" + (dark ? "true" : "false") + ");";
+        webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
     private boolean systemIsDark() {

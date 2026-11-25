@@ -297,13 +297,37 @@ function saveUiConfig() {
   }
 }
 
+/* 原生侧（Android）上报的系统深色状态；null 表示还没拿到，退回媒体查询 */
+let nativeDark = null;
+
 function systemPrefersDark() {
+  if (nativeDark !== null) return nativeDark;
+  if (window.YouriTheme && typeof window.YouriTheme.isDark === 'function') {
+    try {
+      const value = window.YouriTheme.isDark();
+      if (typeof value === 'boolean') {
+        nativeDark = value;
+        return value;
+      }
+    } catch (err) {
+      /* 原生接口异常时退回媒体查询 */
+    }
+  }
   try {
     return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   } catch (err) {
     return false;
   }
 }
+
+/* 原生在系统深浅色切换时回调：Activity 声明了 uiMode 的 configChanges 不会重建，
+   WebView 的 prefers-color-scheme 不会自己刷新，只能由原生推过来 */
+function setSystemDark(dark) {
+  nativeDark = !!dark;
+  applyUi();
+}
+
+if (typeof window !== 'undefined') window.YouriSystemTheme = setSystemDark;
 
 function resolvedTheme() {
   if (ui.theme === 'dark' || ui.theme === 'light') return ui.theme;

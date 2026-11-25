@@ -181,6 +181,17 @@ async function evaluate(expression) {
 }
 
 async function shot(name) {
+  /* 等过渡动画收尾：弹层用 transform / opacity 过渡，截在中间会叠出重影 */
+  await evaluate(`(async () => {
+    const anims = (document.getAnimations ? document.getAnimations() : []).filter((a) => {
+      const timing = a.effect && a.effect.getTiming ? a.effect.getTiming() : null;
+      return !timing || timing.iterations !== Infinity;
+    });
+    await Promise.race([
+      Promise.all(anims.map((a) => a.finished.catch(() => {}))),
+      new Promise((r) => setTimeout(r, 700))
+    ]);
+  })()`);
   const result = await cdp.send('Page.captureScreenshot', {
     format: 'png',
     fromSurface: true,

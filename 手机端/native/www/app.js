@@ -1012,3 +1012,6 @@ if ($('#todoDue')) {
 bindCalendarSwipe();
 renderAll();
 initNotify();
+/* 原生接口是在 WebView 加载过程中注入的，启动末尾再同步一次主题，
+   避免首次 applyUi 时还读不到系统深浅色 */
+applyUi();
