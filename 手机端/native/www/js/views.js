@@ -157,20 +157,22 @@ function homeSource() {
 
 function buildGroups() {
   const source = homeSource();
+  /* 排序模式按手动 order，普通浏览一律按天数升序 */
+  const sorter = sorting ? sortManual : sortByDays;
   const lv1 = state.cats.filter((c) => !c.parent);
   const groups = [];
   lv1.forEach((cat) => {
     const all = source.filter((e) => e.cat1 === cat.id);
     if (!all.length) return;
-    const own = all.filter((e) => !state.cats.some((c) => c.id === e.cat2 && c.parent === cat.id)).sort(sortEvents);
+    const own = all.filter((e) => !state.cats.some((c) => c.id === e.cat2 && c.parent === cat.id)).sort(sorter);
     const subs = state.cats
       .filter((c) => c.parent === cat.id)
-      .map((sub) => ({ cat: sub, events: all.filter((e) => e.cat2 === sub.id).sort(sortEvents) }))
+      .map((sub) => ({ cat: sub, events: all.filter((e) => e.cat2 === sub.id).sort(sorter) }))
       .filter((sub) => sub.events.length);
     groups.push({ cat, key: `g:${cat.id}`, own, subs, events: all });
   });
   const validLv1 = new Set(lv1.map((c) => c.id));
-  const uncat = source.filter((e) => !validLv1.has(e.cat1)).sort(sortEvents);
+  const uncat = source.filter((e) => !validLv1.has(e.cat1)).sort(sorter);
   if (uncat.length) groups.push({ cat: null, key: 'g:uncat', own: uncat, subs: [], events: uncat });
   return groups;
 }

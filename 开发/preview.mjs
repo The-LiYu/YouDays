@@ -973,6 +973,12 @@ results.sortSubsAfterReload = await evaluate(`(() => {
   const folder = [...document.querySelectorAll('.folder')].find((f) => f.querySelector('.folder-name')?.textContent === '生活');
   return [...folder.querySelectorAll('.sub-name')].map((e) => e.textContent);
 })()`);
+/* 回归：退出排序模式后，直属日子不再被手动 order 压住，回到天数升序（近的在前） */
+results.sortOwnByDaysAfterReload = await evaluate(`(() => {
+  const folder = [...document.querySelectorAll('.folder')].find((f) => f.querySelector('.folder-name')?.textContent === '生活');
+  const own = [...folder.querySelectorAll(':scope > .folder-body .folder-inner > .folder-pad > .events[data-cat2=""] .event-name')].map((e) => e.textContent);
+  return own;
+})()`);
 await evaluate("localStorage.clear()");
 
 /* ------------------------- 生日 / 待办回归测试 ------------------------- */

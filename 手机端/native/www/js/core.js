@@ -9,7 +9,7 @@ const STORAGE_KEY = 'youri.state.v1';
 const NOTIFY_KEY = 'youri.notify.v1';
 const REMIND_CHANNEL = 'youri-reminders';
 /* 版本号只写在 index.html 的 meta 里，设置页优先读原生 App.getInfo()，拿不到时用它 */
-const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '1.6.2';
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '1.6.3';
 const REMIND_LEADS = [0, 1, 3, 7];
 const DAY = 86400000;
 const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
@@ -222,7 +222,8 @@ function sortValue(ev) {
   return diff >= 0 ? diff : 1e6 - diff;
 }
 
-function sortEvents(a, b) {
+/* 排序模式下用：优先手动 order，其次按天数、名称 */
+function sortManual(a, b) {
   const ao = a.order;
   const bo = b.order;
   if (ao != null || bo != null) {
@@ -231,6 +232,16 @@ function sortEvents(a, b) {
     if (ao !== bo) return ao - bo;
   }
   return sortValue(a) - sortValue(b) || a.name.localeCompare(b.name, 'zh-Hans-CN');
+}
+
+/* 普通浏览用：始终按剩余天数升序（近的在前），不被历史手动 order 压住；同日再按名称 */
+function sortByDays(a, b) {
+  return sortValue(a) - sortValue(b) || a.name.localeCompare(b.name, 'zh-Hans-CN');
+}
+
+/* 按当前是否处于排序模式选择比较器：手动 order 只在排序模式内生效，退出后回到天数升序 */
+function sortEvents(a, b) {
+  return typeof sorting !== 'undefined' && sorting ? sortManual(a, b) : sortByDays(a, b);
 }
 
 /* 事件在首页上出现的那个列表（一级分类下的直属日子、某个二级分类、或未分类） */
