@@ -19,7 +19,8 @@ ProtectSystem=strict
 ProtectHome=true
 ProtectKernelTunables=true
 ProtectControlGroups=true
-ReadWritePaths=/var/lib/youri-sync
+# 网页后台要能直接增删账号，所以配置文件所在目录也要可写（否则只能改完重启）
+ReadWritePaths=/var/lib/youri-sync /etc/youri-sync
 StandardOutput=journal
 StandardError=journal
 

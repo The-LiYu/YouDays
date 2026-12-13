@@ -17,6 +17,8 @@ build-*.log
 /Env/
 /temp/
 /_C盘Temp_*/
+# 预览脚本的无头 Edge 用户数据目录（本地缓存，不入库）
+/开发/.edge-profile/
 CLAUDE.md
 AGENTS.md
 PLAN.md

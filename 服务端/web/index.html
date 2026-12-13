@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23c2544a'/%3E%3Cpath d='M9 21V11l7 6 7-6v10' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>优日 · 云同步</title>
+<style>
+  :root {
+    --bg: #f6f2eb;
+    --card: #fffdf9;
+    --line: #ece4d8;
+    --ink: #231e18;
+    --ink-2: #5d5449;
+    --ink-3: #8a7f71;
+    --brand: #c2544a;
+    --brand-soft: #fbeeea;
+    --ok: #4b7a53;
+    --shadow: 0 12px 30px rgba(60, 44, 26, .07);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background: linear-gradient(180deg, #f8f4ee 0%, var(--bg) 32%, var(--bg) 100%);
+    color: var(--ink);
+    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  .top {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px max(16px, env(safe-area-inset-left)) 12px;
+    background: rgba(246, 242, 235, .88);
+    backdrop-filter: saturate(160%) blur(12px);
+    border-bottom: 1px solid rgba(236, 228, 216, .8);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; letter-spacing: .04em; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(75, 122, 83, .12); }
+  .dot.bad { background: #b4463c; box-shadow: 0 0 0 4px rgba(180, 70, 60, .12); }
+  .who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+  main { width: min(760px, 100%); margin: 0 auto; padding: 18px 16px 48px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 18px 18px 16px; box-shadow: var(--shadow); margin-bottom: 14px;
+  }
+  h1 { margin: 2px 0 6px; font-size: 20px; letter-spacing: .02em; }
+  h2 { margin: 0; font-size: 15px; letter-spacing: .02em; }
+  p { margin: 6px 0; }
+  .muted { color: var(--ink-3); font-size: 13px; }
+  .hint { color: var(--ink-2); font-size: 13px; margin: 0 0 14px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { justify-content: space-between; }
+  .login { max-width: 420px; margin: 8vh auto 0; }
+  label { display: block; margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
+  input[type=text], input[type=password] {
+    width: 100%; margin-top: 6px; padding: 11px 13px;
+    border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    color: var(--ink); font: inherit; outline: none;
+  }
+  input:focus { border-color: #d8c7b2; box-shadow: 0 0 0 3px rgba(194, 84, 74, .1); }
+  button { font: inherit; cursor: pointer; border-radius: 12px; border: 1px solid transparent; transition: .16s; }
+  button:active { transform: scale(.985); }
+  .primary {
+    width: 100%; margin-top: 16px; padding: 12px 16px;
+    background: var(--brand); color: #fff; font-weight: 600; letter-spacing: .04em;
+    box-shadow: 0 8px 18px rgba(194, 84, 74, .22);
+  }
+  .primary:hover { background: #b64b41; }
+  .ghost { padding: 7px 12px; background: #fff; border-color: var(--line); color: var(--ink-2); font-size: 13px; }
+  .ghost:hover { border-color: #d8c7b2; color: var(--ink); }
+  .ghost.danger-text { color: #b4463c; border-color: #f0d9d5; }
+  .link { background: none; border: 0; padding: 0; color: var(--ink-3); font-size: 13px; text-decoration: underline; }
+  .msg { min-height: 20px; margin: 10px 0 0; font-size: 13px; color: #b4463c; }
+  .msg.ok { color: var(--ok); }
+  .tabs { display: flex; gap: 6px; padding: 4px; margin-bottom: 14px; background: #efe8dd; border-radius: 14px; }
+  .tab {
+    flex: 1; padding: 9px 10px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 500;
+  }
+  .tab.on { background: var(--card); color: var(--ink); box-shadow: 0 3px 10px rgba(60, 44, 26, .07); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 4px; }
+  .stats div { padding: 10px 8px; background: #faf6ef; border: 1px solid var(--line); border-radius: 12px; text-align: center; }
+  .stats b { display: block; font-size: 17px; font-weight: 600; letter-spacing: .01em; }
+  .stats span { display: block; font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+  .badge {
+    padding: 1px 7px; border-radius: 999px; background: var(--brand-soft); color: var(--brand);
+    font-size: 11px; font-weight: 600; letter-spacing: .02em; vertical-align: 1px;
+  }
+  .list { margin-top: 12px; }
+  .item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 0; border-top: 1px solid var(--line);
+  }
+  .item:first-child { border-top: 0; }
+  .item .who-line { min-width: 0; }
+  .item .name { font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+  .item .sub { font-size: 12px; color: var(--ink-3); }
+  .item .acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .empty { padding: 16px 0 4px; color: var(--ink-3); font-size: 13px; }
+  .mask {
+    position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    padding: 18px; background: rgba(35, 30, 24, .38); backdrop-filter: blur(3px);
+  }
+  .dialog {
+    width: min(420px, 100%); max-height: 86vh; overflow: auto;
+    background: var(--card); border-radius: 18px; padding: 20px; box-shadow: 0 24px 50px rgba(35, 30, 24, .22);
+  }
+  .dialog h3 { margin: 0 0 4px; font-size: 17px; }
+  .dialog .acts { display: flex; gap: 8px; margin-top: 18px; }
+  .dialog .acts button { flex: 1; padding: 11px 12px; }
+  .dialog .acts .primary { margin-top: 0; }
+  .secret {
+    margin: 12px 0 0; padding: 12px 14px; background: #faf6ef; border: 1px dashed #d8c7b2; border-radius: 12px;
+    font: 600 15px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .06em; word-break: break-all;
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; z-index: 40; transform: translateX(-50%);
+    padding: 10px 16px; border-radius: 999px; background: rgba(35, 30, 24, .9); color: #fff; font-size: 13px;
+    box-shadow: 0 10px 26px rgba(35, 30, 24, .24); max-width: 86vw;
+  }
+  .toast.bad { background: rgba(180, 70, 60, .95); }
+  footer { margin-top: 22px; text-align: center; font-size: 12px; color: var(--ink-3); }
+  footer code { font-size: 11px; color: #8a6f4e; }
+  @media (max-width: 420px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .item { flex-wrap: wrap; }
+    .item .acts { width: 100%; justify-content: flex-end; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="dot" id="healthDot"></span>优日 · 云同步</div>
+  <div class="who" id="whoBox" hidden>
+    <span id="whoName"></span>
+    <span class="badge" id="whoRole" hidden>管理员</span>
+    <button class="link" id="logoutBtn" type="button">退出</button>
+  </div>
+</header>
+
+<main>
+  <section class="card login" id="loginView">
+    <h1>登录</h1>
+    <p class="hint">用「优日」App 同步页里的那组账号密码登录，查看云端备份、管理账号。</p>
+    <label>账号<input id="loginUser" type="text" autocomplete="username" spellcheck="false" placeholder="youri"></label>
+    <label>密码<input id="loginPass" type="password" autocomplete="current-password" placeholder="服务器上设的密码"></label>
+    <button class="primary" id="loginBtn" type="button">登录</button>
+    <p class="msg" id="loginMsg"></p>
+  </section>
+
+  <section id="appView" hidden>
+    <nav class="tabs">
+      <button class="tab on" type="button" data-tab="mine">我的备份</button>
+      <button class="tab" type="button" data-tab="users" id="usersTab" hidden>账号管理</button>
+    </nav>
+
+    <div id="minePane">
+      <section class="card">
+        <div class="row between">
+          <h2>云端快照</h2>
+          <span class="muted" id="metaRev">—</span>
+        </div>
+        <p class="muted" id="metaTime">正在读取…</p>
+        <div class="stats">
+          <div><b id="cntEvents">0</b><span>日子</span></div>
+          <div><b id="cntBirthdays">0</b><span>生日</span></div>
+          <div><b id="cntTodos">0</b><span>待办</span></div>
+          <div><b id="cntBytes">0</b><span>大小</span></div>
+        </div>
+        <button class="primary" id="downloadBtn" type="button">下载当前备份</button>
+      </section>
+
+      <section class="card">
+        <h2>历史版本</h2>
+        <div class="list" id="versionList"><p class="empty">正在读取…</p></div>
+      </section>
+    </div>
+
+    <div id="usersPane" hidden>
+      <section class="card">
+        <div class="row between">
+          <h2>账号</h2>
+          <button class="ghost" id="newUserBtn" type="button">新建账号</button>
+        </div>
+        <div class="list" id="userList"><p class="empty">正在读取…</p></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>
+    服务状态：<code id="healthText">检查中</code>
+  </footer>
+</main>
+
+<div class="mask" id="mask" hidden><div class="dialog" id="dialog"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* 页面可能挂在 /youri/ 这种前缀下，接口要拼同一段前缀 */
+  var BASE = location.pathname.replace(/\/[^/]*$/, '');
+  var TOKEN_KEY = 'youri.admin.token';
+  var WHO_KEY = 'youri.admin.who';
+
+  var el = function (id) { return document.getElementById(id); };
+  var state = { token: sessionStorage.getItem(TOKEN_KEY) || '', who: null, tab: 'mine', versions: [] };
+
+  /* ---------------- 基础工具 ---------------- */
+
+  function toast(text, bad) {
+    var box = el('toast');
+    box.textContent = text;
+    box.className = 'toast' + (bad ? ' bad' : '');
+    box.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { box.hidden = true; }, 2600);
+  }
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function fmtTime(iso) {
+    if (!iso) return '还没有备份';
+    var t = Date.parse(iso);
+    if (!t) return iso;
+    var d = new Date(t);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function fmtBytes(n) {
+    n = Number(n || 0);
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function dayStamp(date) {
+    var d = date || new Date();
+    return '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+  }
+
+  function countsText(counts) {
+    counts = counts || {};
+    return (counts.events || 0) + ' 个日子 · ' + (counts.birthdays || 0) + ' 个生日 · ' + (counts.todos || 0) + ' 条待办';
+  }
+
+  function api(path, options) {
+    options = options || {};
+    var headers = options.headers || {};
+    if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+    if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    return fetch(BASE + path, {
+      method: options.method || 'GET',
+      headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    }).then(function (res) {
+      if (res.status === 401) {
+        signOut(true);
+        throw new Error('登录已过期，请重新登录');
+      }
+      var type = res.headers.get('Content-Type') || '';
+      if (type.indexOf('application/json') === -1) {
+        return res.text().then(function (text) {
+          if (!res.ok) throw new Error(text || ('请求失败（' + res.status + '）'));
+          return text;
+        });
+      }
+      return res.json().then(function (data) {
+        if (!res.ok) throw new Error(data.message || ('请求失败（' + res.status + '）'));
+        return data;
+      });
+    });
+  }
+
+  function saveFile(name, text) {
+    var blob = new Blob([text], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  /* ---------------- 弹窗 ---------------- */
+
+  function openDialog(html) {
+    el('dialog').innerHTML = html;
+    el('mask').hidden = false;
+  }
+
+  function closeDialog() {
+    el('mask').hidden = true;
+    el('dialog').innerHTML = '';
+  }
+
+  el('mask').addEventListener('click', function (ev) {
+    if (ev.target === el('mask')) closeDialog();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !el('mask').hidden) closeDialog();
+  });
+
+  function dialogError(text) {
+    var box = el('dialogMsg');
+    if (!box) return;
+    box.textContent = text || '';
+    box.className = 'msg' + (text ? '' : ' ok');
+  }
+
+  /* ---------------- 登录 ---------------- */
+
+  function setWho(account) {
+    state.who = account;
+    var box = el('whoBox');
+    box.hidden = false;
+    el('whoName').textContent = account.user;
+    el('whoRole').hidden = !account.admin;
+    el('usersTab').hidden = !account.admin;
+  }
+
+  function signOut(silent) {
+    state.token = '';
+    state.who = null;
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(WHO_KEY);
+    el('whoBox').hidden = true;
+    el('appView').hidden = true;
+    el('loginView').hidden = false;
+    el('loginPass').value = '';
+    if (!silent) toast('已退出登录');
+  }
+
+  function login() {
+    var user = el('loginUser').value.trim();
+    var pass = el('loginPass').value;
+    var msg = el('loginMsg');
+    if (!user || !pass) {
+      msg.className = 'msg';
+      msg.textContent = '账号和密码都要填';
+      return;
+    }
+    msg.className = 'msg';
+    msg.textContent = '正在登录…';
+    el('loginBtn').disabled = true;
+    fetch(BASE + '/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user: user, password: pass })
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        if (!res.ok) throw new Error(data.message || '登录失败');
+        return data;
+      });
+    }).then(function (data) {
+      state.token = data.token;
+      sessionStorage.setItem(TOKEN_KEY, data.token);
+      msg.className = 'msg ok';
+      msg.textContent = '';
+      el('loginView').hidden = true;
+      el('appView').hidden = false;
+      return loadAccount();
+    }).catch(function (err) {
+      msg.className = 'msg';
+      msg.textContent = err.message;
+    }).then(function () {
+      el('loginBtn').disabled = false;
+    });
+  }
+
+  /* ---------------- 我的备份 ---------------- */
+
+  function loadAccount() {
+    return api('/api/account').then(function (data) {
+      setWho(data);
+      el('metaRev').textContent = data.revision ? ('第 ' + data.revision + ' 版') : '还没有上传';
+      el('metaTime').textContent = data.revision
+        ? ('最近备份 ' + fmtTime(data.savedAt))
+        : '云端还没有备份，先在 App 里点一次「立即上传」';
+      el('cntEvents').textContent = (data.counts && data.counts.events) || 0;
+      el('cntBirthdays').textContent = (data.counts && data.counts.birthdays) || 0;
+      el('cntTodos').textContent = (data.counts && data.counts.todos) || 0;
+      el('cntBytes').textContent = fmtBytes(data.bytes);
+      el('downloadBtn').disabled = !data.revision;
+      return loadVersions();
+    });
+  }
+
+  function loadVersions() {
+    return api('/api/versions').then(function (data) {
+      state.versions = data.items || [];
+      var host = el('versionList');
+      if (!state.versions.length) {
+        host.innerHTML = '<p class="empty">还没有历史版本，每次上传会归档一份当天的快照。</p>';
+        return;
+      }
+      host.innerHTML = state.versions.map(function (item, index) {
+        var when = fmtTime(item.savedAt) || item.file;
+        return '<div class="item">' +
+          '<div class="who-line"><div class="name">' + when + '</div>' +
+          '<div class="sub">' + countsText(item.counts) + '</div></div>' +
+          '<div class="acts"><button class="ghost" type="button" data-download="' + index + '">下载</button></div>' +
+          '</div>';
+      }).join('');
+    });
+  }
+
+  function downloadSnapshot() {
+    api('/api/snapshot').then(function (text) {
+      saveFile('youri-backup-' + dayStamp() + '.json', text);
+      toast('已下载当前备份');
+    }).catch(function (err) {
+      toast('下载失败：' + err.message, true);
+    });
+  }
+
+  function downloadVersion(index) {
+    var item = state.versions[index];
+    if (!item) return;
+    api('/api/versions/' + encodeURIComponent(item.file)).then(function (text) {
+      saveFile(item.file, text);
+      toast('已下载 ' + item.file);
+    }).catch(function (err) {
+      toast('下载失败：' + err.message, true);
+    });
+  }
+
+  /* ---------------- 账号管理 ---------------- */
+
+  function loadUsers() {
+    return api('/api/users').then(function (data) {
+      var items = data.items || [];
+      var host = el('userList');
+      host.innerHTML = items.map(function (item) {
+        var role = item.admin ? ' <span class="badge">管理员</span>' : '';
+        var sub = item.revision ? ('第 ' + item.revision + ' 版 · ' + fmtTime(item.savedAt)) : '还没有备份';
+        var self = state.who && state.who.user === item.user;
+        return '<div class="item">' +
+          '<div class="who-line"><div class="name">' + item.user + role + (self ? ' （当前）' : '') + '</div>' +
+          '<div class="sub">' + sub + '</div></div>' +
+          '<div class="acts">' +
+            '<button class="ghost" type="button" data-passwd="' + item.user + '">改密码</button>' +
+            '<button class="ghost" type="button" data-role="' + item.user + '" data-admin="' + (item.admin ? '1' : '0') + '">' + (item.admin ? '取消管理员' : '设为管理员') + '</button>' +
+            (self ? '' : '<button class="ghost danger-text" type="button" data-delete="' + item.user + '">删除</button>') +
+          '</div></div>';
+      }).join('') || '<p class="empty">还没有账号。</p>';
+    });
+  }
+
+  function showSecret(title, user, password) {
+    openDialog(
+      '<h3>' + title + '</h3>' +
+      '<p class="muted">账号 ' + user + ' 的新密码只显示这一次，复制后发给对方。</p>' +
+      '<div class="secret" id="secretText">' + password + '</div>' +
+      '<div class="acts"><button class="ghost" type="button" id="copyBtn">复制</button>' +
+      '<button class="primary" type="button" data-close="1">记住了</button></div>'
+    );
+    var copyBtn = el('copyBtn');
+    copyBtn.addEventListener('click', function () {
+      var text = el('secretText').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { toast('已复制'); }, function () { toast('复制失败，请手动选中', true); });
+      } else {
+        var range = document.createRange();
+        range.selectNodeContents(el('secretText'));
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        toast('已选中，按 Ctrl+C 复制');
+      }
+    });
+  }
+
+  function dialogCreateUser() {
+    openDialog(
+      '<h3>新建账号</h3>' +
+      '<p class="muted">给另一台设备或家人用。密码留空会自动生成一个。</p>' +
+      '<label>账号<input id="newUserName" type="text" spellcheck="false" placeholder="字母、数字和 _ . @ -"></label>' +
+      '<label>密码<input id="newUserPass" type="password" placeholder="留空自动生成，至少 8 位"></label>' +
+      '<label class="row" style="margin-top:14px;gap:8px;color:var(--ink-2)">' +
+        '<input id="newUserAdmin" type="checkbox" style="width:auto;margin:0">' +
+        '<span>设为管理员（可管理账号）</span></label>' +
+      '<p class="msg" id="dialogMsg"></p>' +
+      '<div class="acts"><button class="ghost" type="button" data-close="1">取消</button>' +
+      '<button class="primary" type="button" id="createBtn">创建</button></div>'
+    );
+    el('createBtn').addEventListener('click', function () {
+      var user = el('newUserName').value.trim();
+      var pass = el('newUserPass').value;
+      if (!user) return dialogError('请填账号');
+      el('createBtn').disabled = true;
+      api('/api/users', { method: 'POST', body: { user: user, password: pass, admin: el('newUserAdmin').checked } })
+        .then(function (data) {
+          closeDialog();
+          loadUsers();
+          if (data.generated) showSecret('账号已创建', data.user.user, data.password);
+          else toast('账号 ' + data.user.user + ' 已创建');
+        })
+        .catch(function (err) { dialogError(err.message); })
+        .then(function () { var btn = el('createBtn'); if (btn) btn.disabled = false; });
+    });
+  }
+
+  function dialogPassword(user) {
+    var self = state.who && state.who.user === user;
+    openDialog(
+      '<h3>改密码</h3>' +
+      '<p class="muted">' + (self ? '改完后当前登录会失效，需要用新密码重新登录。' : '账号 ' + user + ' 的密码会被重设，对方需要用新密码重连。') + '</p>' +
+      (self ? '<label>当前密码<input id="oldPass" type="password" autocomplete="current-password"></label>' : '') +
+      '<label>新密码<input id="newPass" type="password" placeholder="留空自动生成，至少 8 位"></label>' +
+      '<p class="msg" id="dialogMsg"></p>' +
+      '<div class="acts"><button class="ghost" type="button" data-close="1">取消</button>' +
+      '<button class="primary" type="button" id="passBtn">确定</button></div>'
+    );
+    el('passBtn').addEventListener('click', function () {
+      var body = { password: el('newPass').value };
+      if (self) body.currentPassword = el('oldPass').value;
+      el('passBtn').disabled = true;
+      api('/api/users/' + encodeURIComponent(user) + '/password', { method: 'POST', body: body })
+        .then(function (data) {
+          closeDialog();
+          if (data.generated) showSecret('密码已重设', user, data.password);
+          else toast('密码已更新');
+          if (self) setTimeout(function () { signOut(); }, 600);
+        })
+        .catch(function (err) { dialogError(err.message); })
+        .then(function () { var btn = el('passBtn'); if (btn) btn.disabled = false; });
+    });
+  }
+
+  function dialogDelete(user) {
+    openDialog(
+      '<h3>删除账号</h3>' +
+      '<p class="muted">账号和它的云端备份会一起删掉，无法恢复。输入 <b>' + user + '</b> 确认。</p>' +
+      '<label>账号名<input id="confirmName" type="text" spellcheck="false" autocomplete="off"></label>' +
+      '<p class="msg" id="dialogMsg"></p>' +
+      '<div class="acts"><button class="ghost" type="button" data-close="1">取消</button>' +
+      '<button class="primary" type="button" id="delBtn" style="background:#b4463c">删除</button></div>'
+    );
+    el('delBtn').addEventListener('click', function () {
+      if (el('confirmName').value.trim() !== user) return dialogError('账号名不一致');
+      el('delBtn').disabled = true;
+      api('/api/users/' + encodeURIComponent(user) + '/delete', { method: 'POST', body: { keepData: false } })
+        .then(function () {
+          closeDialog();
+          toast('已删除 ' + user);
+          loadUsers();
+        })
+        .catch(function (err) { dialogError(err.message); })
+        .then(function () { var btn = el('delBtn'); if (btn) btn.disabled = false; });
+    });
+  }
+
+  function toggleRole(user, isAdmin) {
+    api('/api/users/' + encodeURIComponent(user) + '/role', { method: 'POST', body: { admin: !isAdmin } })
+      .then(function () {
+        toast(isAdmin ? (user + ' 已取消管理员') : (user + ' 已成为管理员'));
+        loadUsers();
+      })
+      .catch(function (err) { toast(err.message, true); });
+  }
+
+  /* ---------------- 事件 ---------------- */
+
+  el('loginBtn').addEventListener('click', login);
+  el('loginPass').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') login(); });
+  el('loginUser').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') el('loginPass').focus(); });
+  el('logoutBtn').addEventListener('click', function () { signOut(); });
+  el('downloadBtn').addEventListener('click', downloadSnapshot);
+  el('newUserBtn').addEventListener('click', dialogCreateUser);
+
+  document.querySelector('.tabs').addEventListener('click', function (ev) {
+    var tab = ev.target.closest('[data-tab]');
+    if (!tab) return;
+    state.tab = tab.dataset.tab;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (btn) {
+      btn.classList.toggle('on', btn === tab);
+    });
+    el('minePane').hidden = state.tab !== 'mine';
+    el('usersPane').hidden = state.tab !== 'users';
+    if (state.tab === 'users') {
+      loadUsers().catch(function (err) { toast(err.message, true); });
+    }
+  });
+
+  el('versionList').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-download]');
+    if (btn) downloadVersion(Number(btn.dataset.download));
+  });
+
+  el('userList').addEventListener('click', function (ev) {
+    var passBtn = ev.target.closest('[data-passwd]');
+    if (passBtn) return dialogPassword(passBtn.dataset.passwd);
+    var roleBtn = ev.target.closest('[data-role]');
+    if (roleBtn) return toggleRole(roleBtn.dataset.role, roleBtn.dataset.admin === '1');
+    var delBtn = ev.target.closest('[data-delete]');
+    if (delBtn) return dialogDelete(delBtn.dataset.delete);
+  });
+
+  el('dialog').addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-close]')) closeDialog();
+  });
+
+  /* ---------------- 启动 ---------------- */
+
+  fetch(BASE + '/api/health').then(function (res) { return res.json(); }).then(function (data) {
+    el('healthDot').className = 'dot';
+    el('healthText').textContent = '正常 · ' + data.app + ' ' + data.version + ' · 账号 ' + data.accounts + ' 个';
+  }).catch(function () {
+    el('healthDot').className = 'dot bad';
+    el('healthText').textContent = '连不上服务';
+  });
+
+  if (state.token) {
+    el('loginView').hidden = true;
+    el('appView').hidden = false;
+    loadAccount().catch(function (err) {
+      if (err.message && err.message.indexOf('登录') === 0) return;
+      toast(err.message, true);
+    });
+  } else {
+    el('loginUser').focus();
+  }
+})();
+</script>
+</body>
+</html>

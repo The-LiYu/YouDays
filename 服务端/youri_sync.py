@@ -41,7 +41,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SERVER_NAME = 'youri-sync'
-SERVER_VERSION = '1.0.0'
+SERVER_VERSION = '1.1.0'
 APP_ID = 'youri'
 SNAPSHOT_VERSION = 2
 MAX_BODY = 8 * 1024 * 1024          # 单份快照上限 8 MB
@@ -51,6 +51,8 @@ USERS_RE = re.compile(r'^[A-Za-z0-9_.@-]{1,32}$')
 DEFAULT_CONFIG = '/etc/youri-sync/config.json'
 DEFAULT_BIND = '127.0.0.1'
 DEFAULT_PORT = 8787
+WEB_DIR = os.environ.get('YOURI_WEB_DIR') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
+MIN_PASSWORD = 8                    # 网页后台建号时的最短密码
 
 
 # ---------------------------- 小工具 ----------------------------
@@ -121,6 +123,41 @@ def save_config(path, cfg):
     os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     atomic_write(path, json.dumps(cfg, ensure_ascii=False, indent=2))
     os.chmod(path, 0o600)
+
+
+def is_admin(cfg, user):
+    accounts = cfg.get('accounts') or {}
+    record = accounts.get(user) or {}
+    if record.get('admin'):
+        return True
+    if any(item.get('admin') for item in accounts.values()):
+        return False
+    # 老配置里没有管理员标记：把最早创建的账号当作管理员，免得升级后没人能管
+    return user in admin_names(cfg)
+
+
+def admin_names(cfg):
+    accounts = cfg.get('accounts') or {}
+    names = [name for name, record in accounts.items() if record.get('admin')]
+    if names or not accounts:
+        return names
+    oldest = min(accounts.items(), key=lambda kv: str((kv[1] or {}).get('createdAt') or ''))
+    return [oldest[0]]
+
+
+def ensure_default_admin(cfg, path):
+    """老配置里一个管理员都没有：把最早的账号固化成管理员并写回。
+    只读文件系统写不进去时保留 is_admin 的兜底，功能不受影响，只是网页上改不了角色。"""
+    accounts = cfg.get('accounts') or {}
+    if not accounts or any((record or {}).get('admin') for record in accounts.values()):
+        return None
+    oldest = admin_names(cfg)[0]
+    accounts[oldest]['admin'] = True
+    try:
+        save_config(path, cfg)
+    except OSError:
+        pass
+    return oldest
 
 
 # ---------------------------- 令牌 ----------------------------
@@ -473,6 +510,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_versions()
             if path.startswith('/api/versions/') and method == 'GET':
                 return self.api_version_get(path[len('/api/versions/'):])
+            if path == '/api/users':
+                if method == 'GET':
+                    return self.api_users_list()
+                if method == 'POST':
+                    return self.api_user_create()
+                return self.send_json(405, {'error': 'method', 'message': '只支持 GET / POST'})
+            if path.startswith('/api/users/'):
+                rest = path[len('/api/users/'):]
+                name, _, action = rest.partition('/')
+                if method != 'POST':
+                    return self.send_json(405, {'error': 'method', 'message': '只支持 POST'})
+                if action == 'password':
+                    return self.api_user_password(name)
+                if action == 'role':
+                    return self.api_user_role(name)
+                if action == 'delete':
+                    return self.api_user_delete(name)
+                return self.send_json(404, {'error': 'not_found', 'message': '没有这个操作'})
             return self.send_json(404, {'error': 'not_found', 'message': '没有这个接口'})
         except BrokenPipeError:
             pass
@@ -486,6 +541,15 @@ class Handler(BaseHTTPRequestHandler):
     # --- 页面 ---
 
     def page_index(self):
+        """优先返回 web/index.html 这个管理页；文件不在就退回极简状态页。"""
+        page = os.path.join(WEB_DIR, 'index.html')
+        try:
+            with open(page, encoding='utf-8') as fp:
+                html = fp.read()
+            self.send_text(200, html, 'text/html; charset=utf-8')
+            return
+        except OSError:
+            pass
         accounts = len(self.server.config['accounts'])
         html = f'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -505,6 +569,7 @@ code{{font-size:12px;color:#8a6f4e}}
 <p>账号 {accounts} 个 · 服务器时间 {now_iso()}</p>
 <p>在「优日」App 的同步页选择「自建服务器」，填这个地址、账号和密码即可。</p>
 <p><code>/api/health</code> 可以自查服务状态。</p>
+<p>把管理页放到 <code>{WEB_DIR}/index.html</code> 后刷新这里就能登录管理。</p>
 </main></body></html>'''
         self.send_text(200, html, 'text/html; charset=utf-8')
 
@@ -546,9 +611,12 @@ code{{font-size:12px;color:#8a6f4e}}
         if not user:
             return
         meta = self.server.store.meta(user)
+        record = self.server.config['accounts'].get(user) or {}
         self.send_json(200, {
             'ok': True,
             'user': user,
+            'admin': is_admin(self.server.config, user),
+            'createdAt': str(record.get('createdAt') or ''),
             'revision': int(meta.get('revision') or 0),
             'savedAt': str(meta.get('savedAt') or ''),
             'counts': meta.get('counts') or {},
@@ -613,15 +681,172 @@ code{{font-size:12px;color:#8a6f4e}}
             return self.send_json(404, {'error': 'not_found', 'message': '没有这份历史版本'})
         self.send_text(200, text)
 
+    # --- 账号管理（管理员） ---
+
+    def require_admin(self):
+        user = self.auth_user()
+        if not user:
+            return None
+        if not is_admin(self.server.config, user):
+            self.send_json(403, {'error': 'forbidden', 'message': '只有管理员能管理账号'})
+            return None
+        return user
+
+    def commit_config(self, new_cfg):
+        """落盘成功后才替换内存里的配置，避免写失败时状态和文件对不上。"""
+        server = self.server
+        with server.config_lock:
+            save_config(server.config_path, new_cfg)
+            server.config = new_cfg
+        server.store.root = new_cfg['data_dir']
+
+    def account_card(self, name):
+        record = self.server.config['accounts'].get(name) or {}
+        meta = self.server.store.meta(name)
+        return {
+            'user': name,
+            'admin': is_admin(self.server.config, name),
+            'createdAt': str(record.get('createdAt') or ''),
+            'revision': int(meta.get('revision') or 0),
+            'savedAt': str(meta.get('savedAt') or ''),
+            'counts': meta.get('counts') or {},
+            'bytes': int(meta.get('bytes') or 0)
+        }
+
+    def api_users_list(self):
+        if not self.require_admin():
+            return
+        names = sorted(self.server.config['accounts'].keys())
+        self.send_json(200, {'ok': True, 'items': [self.account_card(name) for name in names]})
+
+    def api_user_create(self):
+        operator = self.require_admin()
+        if not operator:
+            return
+        data, problem = self.read_json()
+        if problem:
+            return self.send_json(400, {'error': 'bad_request', 'message': problem})
+        user = str(data.get('user') or '').strip()
+        if not USERS_RE.match(user):
+            return self.send_json(400, {'error': 'bad_user', 'message': '账号只能用字母、数字和 _ . @ -，长度 1–32'})
+        password = str(data.get('password') or '')
+        if password and len(password) < MIN_PASSWORD:
+            return self.send_json(400, {'error': 'weak_password', 'message': f'密码至少 {MIN_PASSWORD} 位'})
+        generated = not password
+        if generated:
+            password = random_password()
+        new_cfg = json.loads(json.dumps(self.server.config))
+        if user in new_cfg['accounts']:
+            return self.send_json(409, {'error': 'exists', 'message': f'账号 {user} 已经存在'})
+        new_cfg['accounts'][user] = {
+            'password': hash_password(password),
+            'createdAt': now_iso(),
+            'admin': bool(data.get('admin'))
+        }
+        try:
+            self.commit_config(new_cfg)
+        except OSError as exc:
+            self.log_message('写配置失败：%r', exc)
+            return self.send_json(500, {'error': 'config', 'message': '服务没有写配置文件的权限，账号没有创建'})
+        self.log_message('%s 新建账号 %s（管理员：%s）', operator, user, '是' if data.get('admin') else '否')
+        self.send_json(200, {
+            'ok': True,
+            'user': self.account_card(user),
+            'password': password if generated else '',
+            'generated': generated
+        })
+
+    def api_user_password(self, name):
+        me = self.auth_user()
+        if not me:
+            return
+        target = (name or '').strip()
+        admin = is_admin(self.server.config, me)
+        if target != me and not admin:
+            return self.send_json(403, {'error': 'forbidden', 'message': '只能改自己的密码'})
+        if target not in self.server.config['accounts']:
+            return self.send_json(404, {'error': 'not_found', 'message': f'没有账号 {target}'})
+        data, problem = self.read_json()
+        if problem:
+            return self.send_json(400, {'error': 'bad_request', 'message': problem})
+        if not admin:
+            current = str(data.get('currentPassword') or '')
+            record = self.server.config['accounts'][target].get('password')
+            if not verify_password(current, record):
+                return self.send_json(403, {'error': 'bad_password', 'message': '当前密码不正确'})
+        password = str(data.get('password') or '')
+        if password and len(password) < MIN_PASSWORD:
+            return self.send_json(400, {'error': 'weak_password', 'message': f'密码至少 {MIN_PASSWORD} 位'})
+        generated = not password
+        if generated:
+            password = random_password()
+        new_cfg = json.loads(json.dumps(self.server.config))
+        new_cfg['accounts'][target]['password'] = hash_password(password)
+        try:
+            self.commit_config(new_cfg)
+        except OSError as exc:
+            self.log_message('写配置失败：%r', exc)
+            return self.send_json(500, {'error': 'config', 'message': '服务没有写配置文件的权限，密码没有修改'})
+        self.log_message('%s 重设了 %s 的密码', me, target)
+        self.send_json(200, {'ok': True, 'user': target, 'password': password if generated else '', 'generated': generated})
+
+    def api_user_role(self, name):
+        operator = self.require_admin()
+        if not operator:
+            return
+        target = (name or '').strip()
+        if target not in self.server.config['accounts']:
+            return self.send_json(404, {'error': 'not_found', 'message': f'没有账号 {target}'})
+        data, problem = self.read_json()
+        if problem:
+            return self.send_json(400, {'error': 'bad_request', 'message': problem})
+        make_admin = bool(data.get('admin'))
+        if not make_admin and len(admin_names(self.server.config)) <= 1:
+            return self.send_json(400, {'error': 'last_admin', 'message': '至少要留一个管理员'})
+        new_cfg = json.loads(json.dumps(self.server.config))
+        new_cfg['accounts'][target]['admin'] = make_admin
+        try:
+            self.commit_config(new_cfg)
+        except OSError as exc:
+            self.log_message('写配置失败：%r', exc)
+            return self.send_json(500, {'error': 'config', 'message': '服务没有写配置文件的权限，角色没有修改'})
+        self.log_message('%s 把 %s 设为%s管理员', operator, target, '' if make_admin else '非')
+        self.send_json(200, {'ok': True, 'user': self.account_card(target)})
+
+    def api_user_delete(self, name):
+        operator = self.require_admin()
+        if not operator:
+            return
+        target = (name or '').strip()
+        if target == operator:
+            return self.send_json(400, {'error': 'self', 'message': '不能删除自己正在用的账号'})
+        if target not in self.server.config['accounts']:
+            return self.send_json(404, {'error': 'not_found', 'message': f'没有账号 {target}'})
+        data, _ = self.read_json()
+        keep_data = bool((data or {}).get('keepData'))
+        new_cfg = json.loads(json.dumps(self.server.config))
+        del new_cfg['accounts'][target]
+        try:
+            self.commit_config(new_cfg)
+        except OSError as exc:
+            self.log_message('写配置失败：%r', exc)
+            return self.send_json(500, {'error': 'config', 'message': '服务没有写配置文件的权限，账号没有删除'})
+        if not keep_data:
+            self.server.store.drop_account(target)
+        self.log_message('%s 删除了账号 %s（保留数据：%s）', operator, target, '是' if keep_data else '否')
+        self.send_json(200, {'ok': True, 'user': target, 'dataKept': keep_data})
+
 
 class YouriServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, config, store):
+    def __init__(self, address, config, store, config_path=DEFAULT_CONFIG):
         super().__init__(address, Handler)
         self.config = config
         self.store = store
+        self.config_path = config_path
+        self.config_lock = threading.Lock()
         self.throttle = Throttle()
 
 
@@ -660,7 +885,11 @@ def cmd_adduser(args):
         print(f'账号已存在：{user}')
         return 2
     password = args.password or random_password()
-    cfg['accounts'][user] = {'password': hash_password(password), 'createdAt': now_iso()}
+    cfg['accounts'][user] = {
+        'password': hash_password(password),
+        'createdAt': now_iso(),
+        'admin': bool(getattr(args, 'admin', False))
+    }
     save_config(args.config, cfg)
     print(f'已创建账号：{user}')
     if not args.password:
@@ -704,10 +933,12 @@ def cmd_users(args):
         print('还没有账号')
         return 0
     store = Store(cfg['data_dir'])
+    admins = set(admin_names(cfg))
     for name, record in cfg['accounts'].items():
         meta = store.meta(name)
         saved = meta.get('savedAt') or '还没有备份'
-        print(f'{name}\t版本 {meta.get("revision") or 0}\t{saved}\t创建于 {record.get("createdAt", "-")}')
+        role = ' [管理员]' if name in admins else ''
+        print(f'{name}{role}\t版本 {meta.get("revision") or 0}\t{saved}\t创建于 {record.get("createdAt", "-")}')
     return 0
 
 
@@ -717,8 +948,12 @@ def cmd_serve(args):
         print('还没有账号，先运行 adduser')
         return 2
     store = Store(cfg['data_dir'])
-    httpd = YouriServer((args.bind, args.port), cfg, store)
+    promoted = ensure_default_admin(cfg, args.config)
+    if promoted:
+        print(f'老配置没有管理员，已把 {promoted} 设为管理员')
+    httpd = YouriServer((args.bind, args.port), cfg, store, config_path=args.config)
     print(f'{SERVER_NAME} {SERVER_VERSION} 监听 http://{args.bind}:{args.port}，账号 {len(cfg["accounts"])} 个')
+    print(f'管理页：{os.path.join(WEB_DIR, "index.html")}')
     sys.stdout.flush()
     try:
         httpd.serve_forever()
@@ -741,6 +976,7 @@ def build_parser():
     p_add = sub.add_parser('adduser', help='新增账号')
     p_add.add_argument('user')
     p_add.add_argument('--password', default='', help='不填就随机生成')
+    p_add.add_argument('--admin', action='store_true', help='设为管理员，可以登录网页后台管理账号')
     p_add.set_defaults(func=cmd_adduser)
 
     p_pwd = sub.add_parser('passwd', help='重设密码')

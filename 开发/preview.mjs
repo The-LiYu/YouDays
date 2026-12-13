@@ -13,8 +13,11 @@ const DEBUG_PORT = 9333;
 const WIDTH = 390;
 const HEIGHT = 844;
 const DSF = 2;
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PROFILE = path.join(SCRIPT_DIR, '.edge-profile');
 
 fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(PROFILE, { recursive: true });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -48,7 +51,7 @@ await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
 const edgeArgs = [
   '--headless=new',
   `--remote-debugging-port=${DEBUG_PORT}`,
-  `--user-data-dir=${path.join(process.env.TEMP, `youri-edge-profile-${process.pid}`)}`,
+  `--user-data-dir=${PROFILE}`,
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-gpu',
