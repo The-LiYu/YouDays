@@ -248,6 +248,14 @@
     return (counts.events || 0) + ' 个日子 · ' + (counts.birthdays || 0) + ' 个生日 · ' + (counts.todos || 0) + ' 条待办';
   }
 
+  function errorText(text, status) {
+    try {
+      var data = JSON.parse(text);
+      if (data && data.message) return data.message;
+    } catch (e) { /* 不是 JSON，直接用原文 */ }
+    return text || ('请求失败（' + status + '）');
+  }
+
   function api(path, options) {
     options = options || {};
     var headers = options.headers || {};
@@ -262,10 +270,16 @@
         signOut(true);
         throw new Error('登录已过期，请重新登录');
       }
+      if (options.raw) {
+        return res.text().then(function (text) {
+          if (!res.ok) throw new Error(errorText(text, res.status));
+          return text;
+        });
+      }
       var type = res.headers.get('Content-Type') || '';
       if (type.indexOf('application/json') === -1) {
         return res.text().then(function (text) {
-          if (!res.ok) throw new Error(text || ('请求失败（' + res.status + '）'));
+          if (!res.ok) throw new Error(errorText(text, res.status));
           return text;
         });
       }
@@ -277,6 +291,7 @@
   }
 
   function saveFile(name, text) {
+    if (typeof text !== 'string') text = JSON.stringify(text, null, 2);
     var blob = new Blob([text], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -411,7 +426,7 @@
   }
 
   function downloadSnapshot() {
-    api('/api/snapshot').then(function (text) {
+    api('/api/snapshot', { raw: true }).then(function (text) {
       saveFile('youri-backup-' + dayStamp() + '.json', text);
       toast('已下载当前备份');
     }).catch(function (err) {
@@ -422,7 +437,7 @@
   function downloadVersion(index) {
     var item = state.versions[index];
     if (!item) return;
-    api('/api/versions/' + encodeURIComponent(item.file)).then(function (text) {
+    api('/api/versions/' + encodeURIComponent(item.file), { raw: true }).then(function (text) {
       saveFile(item.file, text);
       toast('已下载 ' + item.file);
     }).catch(function (err) {

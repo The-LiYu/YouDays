@@ -188,6 +188,53 @@ results.downloadDisabled = await evaluate("document.querySelector('#downloadBtn'
 results.versionEmpty = await evaluate("document.querySelector('#versionList').textContent.trim()");
 await shot('27-admin-mine');
 
+// 3.5 上传一份快照后测下载：下载到的必须是原始 JSON（曾因把 JSON 解析成对象再塞进 Blob，存成 [object Object]）
+const bossLogin = await http('POST', '/api/login', { user: 'boss', password: 'boss-pass-1' });
+const seedToken = JSON.parse(bossLogin.text).token;
+const seeded = await http('PUT', '/api/snapshot', {
+  app: 'youri',
+  version: 2,
+  savedAt: new Date().toISOString(),
+  events: [{ id: 'e1', name: '测试日子', date: '2026-12-13', cat: '', note: '', repeat: 'none' }],
+  cats: [],
+  birthdays: [],
+  todos: []
+}, seedToken);
+results.seedUploadStatus = seeded.status;
+
+const reloaded = new Promise((resolve) => cdp.on('Page.loadEventFired', resolve));
+await cdp.send('Page.reload');
+await reloaded;
+await sleep(800);
+results.downloadEnabled = !(await evaluate("document.querySelector('#downloadBtn').disabled"));
+
+// 拦下 createObjectURL，读它拿到的 Blob 内容
+await evaluate(`(() => {
+  window.__files = [];
+  const orig = URL.createObjectURL;
+  URL.createObjectURL = function (blob) {
+    blob.text().then((t) => window.__files.push({ size: blob.size, text: t }));
+    return orig.call(URL, blob);
+  };
+})()`);
+
+const readBlob = `((i) => {
+  const f = (window.__files || [])[i];
+  if (!f) return null;
+  let parsed = null;
+  try { parsed = JSON.parse(f.text); } catch (e) { /* 不是 JSON */ }
+  return { size: f.size, head: f.text.slice(0, 24), isJson: !!parsed, events: parsed ? (parsed.events || []).length : -1 };
+})`;
+
+await evaluate("document.querySelector('#downloadBtn').click()");
+await sleep(700);
+results.snapshotFile = await evaluate(`${readBlob}(0)`);
+
+await evaluate("document.querySelector('#versionList [data-download]').click()");
+await sleep(700);
+results.versionFile = await evaluate(`${readBlob}(1)`);
+results.latestVersionText = await evaluate("document.querySelector('#versionList .item .name').textContent");
+
 // 4. 账号管理
 await evaluate("document.querySelector('#usersTab').click()");
 await sleep(800);
