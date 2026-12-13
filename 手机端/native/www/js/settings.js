@@ -53,11 +53,11 @@ function renderSettings() {
   }
   const syncHint = $('#settingsSyncHint');
   if (syncHint) {
-    if (cloud.email) {
+    if (isConnected()) {
       const last = cloud.lastSync ? ` · 最近备份 ${formatSyncTime(cloud.lastSync)}` : ' · 还没有备份';
-      syncHint.textContent = `已连接 ${cloud.email}${last}`;
+      syncHint.textContent = `已连接 ${syncChannelName()} · ${syncAccount()}${last}`;
     } else {
-      syncHint.textContent = '未连接坚果云';
+      syncHint.textContent = '未连接（可用自建服务器或坚果云）';
     }
   }
 }

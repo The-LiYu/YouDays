@@ -1,0 +1,27 @@
+[Unit]
+Description=优日 · 云同步服务
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=youri
+Group=youri
+WorkingDirectory=/opt/youri-sync
+# 反代在 docker 容器里的 nginx，容器访问宿主要走 docker0 网关地址，所以绑 172.18.0.1 而不是 127.0.0.1
+ExecStart=/usr/bin/python3 /opt/youri-sync/youri_sync.py --config /etc/youri-sync/config.json serve --bind 172.18.0.1 --port 8787
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/youri-sync
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

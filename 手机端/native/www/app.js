@@ -611,25 +611,31 @@ document.addEventListener('click', (event) => {
     case 'sync-close':
       closeSyncSheet();
       break;
+    case 'pick-sync-mode':
+      pickSyncMode(el.dataset.mode);
+      break;
     case 'toggle-pass':
-      togglePasswordVisible();
+      togglePasswordVisible('davPass', 'passToggle');
+      break;
+    case 'toggle-pass-server':
+      togglePasswordVisible('srvPass', 'srvPassToggle');
       break;
     case 'toggle-auto':
       toggleCloudAuto();
       break;
-    case 'dav-connect':
+    case 'sync-connect':
       connectCloud();
       break;
-    case 'dav-upload':
+    case 'sync-upload':
       uploadCloud(false);
       break;
-    case 'dav-restore':
+    case 'sync-restore':
       restoreCloud();
       break;
     case 'restore-version':
       restoreCloudVersion(el.dataset.file);
       break;
-    case 'dav-disconnect':
+    case 'sync-disconnect':
       disconnectCloud();
       break;
     default:

@@ -381,8 +381,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h9.3a3.6 3.6 0 0 0 .5-7.2A5 5 0 0 0 7.3 10.2 4.1 4.1 0 0 0 7 18.5Z"/><path d="M12 15.2v-4M10.4 12.8 12 11.2l1.6 1.6"/></svg>
           </span>
           <span class="set-main">
-            <b>坚果云同步</b>
-            <small id="settingsSyncHint">未连接坚果云</small>
+            <b>同步与备份</b>
+            <small id="settingsSyncHint">未连接（可用自建服务器或坚果云）</small>
           </span>
           <span class="set-arrow" aria-hidden="true">›</span>
         </button>
@@ -395,7 +395,7 @@
           <span class="set-value" id="settingsVersionValue">1.6.1</span>
         </div>
         <div class="set-row static">
-          <span class="set-main"><b>数据存在哪里</b><small>只保存在本机；只有你主动开启坚果云同步时，才会把快照传到自己的网盘。</small></span>
+          <span class="set-main"><b>数据存在哪里</b><small>只保存在本机；只有你主动开启同步时，才会把快照传到你自己的云服务器或网盘。</small></span>
         </div>
       </div>
 
@@ -403,7 +403,7 @@
         <summary>隐私说明</summary>
         <p>优日不收集任何使用数据，不接入统计或广告 SDK。日子、生日、待办和提醒计划都保存在手机的本地存储里，卸载应用会一并清除。</p>
         <p>导出备份是你主动发起的操作：文件由系统保存或分享到你选择的位置，优日不会上传到自己的服务器。</p>
-        <p>坚果云同步使用你自己申请的 WebDAV 账号与应用密码，密码只保存在本机，可随时在坚果云撤销。</p>
+        <p>同步只走你选的那条通道：自建服务器用你自己在服务器上创建的账号，坚果云用你自己申请的 WebDAV 应用密码。密码只保存在本机，可随时在服务器或网盘撤销。</p>
       </details>
 
       <input id="importFile" type="file" accept=".json,application/json" hidden>
@@ -411,7 +411,7 @@
   </section>
 </div>
 
-<!-- 坚果云同步 -->
+<!-- 同步与备份 -->
 <div class="layer" id="syncLayer" hidden>
   <section class="sheet sync-sheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
     <div class="grabber"></div>
@@ -423,41 +423,66 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h9.3a3.6 3.6 0 0 0 .5-7.2A5 5 0 0 0 7.3 10.2 4.1 4.1 0 0 0 7 18.5Z"/><path d="M12 15.2v-4M10.4 12.8 12 11.2l1.6 1.6"/></svg>
       </div>
       <h2 id="syncTitle">同步与备份</h2>
-      <p>备份到坚果云或自己的 WebDAV，换手机也能找回。</p>
+      <p>备份到自己的云服务器，或坚果云 WebDAV，换手机也能找回。</p>
     </header>
     <div class="sheet-scroll">
+      <div class="seg" id="syncModeSeg" role="group" aria-label="同步方式">
+        <button class="seg-btn" type="button" data-act="pick-sync-mode" data-mode="server" aria-pressed="true">自建服务器</button>
+        <button class="seg-btn" type="button" data-act="pick-sync-mode" data-mode="webdav" aria-pressed="false">坚果云 WebDAV</button>
+      </div>
+
       <div class="cloud-status" id="cloudStatus" data-state="off">
         <span class="cloud-status-dot" aria-hidden="true"></span>
         <div class="cloud-status-text">
           <b id="cloudStatusTitle">未连接</b>
-          <small id="cloudStatusSub">填写坚果云账号与应用密码</small>
+          <small id="cloudStatusSub">填写服务器地址、账号与密码</small>
         </div>
       </div>
 
-      <div class="field">
-        <label for="davBase">服务器地址 <span class="hint">留空用坚果云</span></label>
-        <input id="davBase" type="url" autocomplete="off" spellcheck="false" placeholder="https://dav.jianguoyun.com/dav">
-      </div>
-      <div class="field">
-        <label for="davUser">账号</label>
-        <input id="davUser" type="text" inputmode="email" autocomplete="username" placeholder="坚果云邮箱 / Nextcloud 用户名">
-      </div>
-      <div class="field">
-        <label for="davPass">应用密码 <span class="hint">不是登录密码</span></label>
-        <div class="secret-field">
-          <input id="davPass" type="password" autocomplete="current-password" placeholder="在网盘「安全选项」中生成">
-          <button class="secret-toggle" data-act="toggle-pass" id="passToggle">显示</button>
+      <div id="serverFields">
+        <div class="field">
+          <label for="srvBase">服务器地址 <span class="hint">留空用默认地址</span></label>
+          <input id="srvBase" type="url" autocomplete="off" spellcheck="false" placeholder="https://mem.glazerain.icu/youri">
+        </div>
+        <div class="field">
+          <label for="srvUser">账号</label>
+          <input id="srvUser" type="text" autocomplete="username" placeholder="服务器上创建的账号">
+        </div>
+        <div class="field">
+          <label for="srvPass">密码</label>
+          <div class="secret-field">
+            <input id="srvPass" type="password" autocomplete="current-password" placeholder="服务器账号的密码">
+            <button class="secret-toggle" data-act="toggle-pass-server" id="srvPassToggle">显示</button>
+          </div>
         </div>
       </div>
-      <div class="field">
-        <label for="davPath">备份文件 <span class="hint">服务器根目录下的路径</span></label>
-        <input id="davPath" type="text" autocomplete="off" value="/youri-backup.json" spellcheck="false">
+
+      <div id="webdavFields" hidden>
+        <div class="field">
+          <label for="davBase">服务器地址 <span class="hint">留空用坚果云</span></label>
+          <input id="davBase" type="url" autocomplete="off" spellcheck="false" placeholder="https://dav.jianguoyun.com/dav">
+        </div>
+        <div class="field">
+          <label for="davUser">账号</label>
+          <input id="davUser" type="text" inputmode="email" autocomplete="username" placeholder="坚果云邮箱 / Nextcloud 用户名">
+        </div>
+        <div class="field">
+          <label for="davPass">应用密码 <span class="hint">不是登录密码</span></label>
+          <div class="secret-field">
+            <input id="davPass" type="password" autocomplete="current-password" placeholder="在网盘「安全选项」中生成">
+            <button class="secret-toggle" data-act="toggle-pass" id="passToggle">显示</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="davPath">备份文件 <span class="hint">服务器根目录下的路径</span></label>
+          <input id="davPath" type="text" autocomplete="off" value="/youri-backup.json" spellcheck="false">
+        </div>
       </div>
 
       <button class="switch-row" data-act="toggle-auto" id="autoRow" role="switch" aria-checked="false">
         <span class="switch-text">
           <b>自动备份</b>
-          <i>每次修改后自动上传到坚果云</i>
+          <i id="autoDesc">每次修改后自动上传到云服务器</i>
         </span>
         <span class="switch" data-on="false" aria-hidden="true"></span>
       </button>
@@ -465,12 +490,12 @@
       <p class="cloud-msg" id="cloudMsg" hidden></p>
 
       <div class="cloud-actions">
-        <button class="primary" data-act="dav-connect" id="davConnectBtn">保存并测试连接</button>
+        <button class="primary" data-act="sync-connect" id="syncConnectBtn">保存并测试连接</button>
         <div class="cloud-grid">
-          <button class="ghost" data-act="dav-upload" id="davUploadBtn">立即上传</button>
-          <button class="ghost" data-act="dav-restore" id="davRestoreBtn">从云端恢复</button>
+          <button class="ghost" data-act="sync-upload" id="syncUploadBtn">立即上传</button>
+          <button class="ghost" data-act="sync-restore" id="syncRestoreBtn">从云端恢复</button>
         </div>
-        <button class="ghost danger-text" data-act="dav-disconnect" id="davDisconnectBtn" hidden>断开连接</button>
+        <button class="ghost danger-text" data-act="sync-disconnect" id="syncDisconnectBtn" hidden>断开连接</button>
       </div>
 
       <div class="cloud-versions" id="cloudVersions" hidden>
@@ -480,11 +505,18 @@
         <div class="version-list" id="cloudVersionList"></div>
       </div>
 
-      <details class="cloud-help">
-        <summary>如何获取应用密码？</summary>
+      <details class="cloud-help" id="syncHelp" hidden>
+        <summary>如何获取坚果云应用密码？</summary>
         <p>坚果云网页版 → 右上角账户信息 → 安全选项 → 添加应用密码。</p>
         <p>Nextcloud / InfiniCLOUD 等也可以：填服务器地址、账号和应用密码，备份路径相对服务器根目录。</p>
         <p>账号与应用密码只保存在本机，仅用于访问你自己的 WebDAV，可随时在网盘撤销。应用密码会以明文存在本机 WebView 存储里，请只填应用密码，不要填网盘登录密码。</p>
+      </details>
+
+      <details class="cloud-help">
+        <summary>自建服务器怎么连？</summary>
+        <p>服务器上跑着「优日」的同步服务，地址形如 https://mem.glazerain.icu/youri，账号和密码由服务器管理员创建，填在「自建服务器」里即可。</p>
+        <p>服务只保存快照（日子、分类、生日、待办），不保存密码；手机上保存的是登录令牌，过期后会用账号密码自动续期。</p>
+        <p>服务器走公网 HTTPS，手机不用装 VPN 之类的工具，能上网就能同步。</p>
       </details>
     </div>
   </section>

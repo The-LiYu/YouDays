@@ -199,6 +199,19 @@ async function evaluate(expression) {
   return result.result.value;
 }
 
+// 老配置（youri.cloud.v1）要能自动迁移成新的双通道结构
+await evaluate(`localStorage.setItem('youri.cloud.v1', JSON.stringify({ email: 'legacy@example.com', password: 'old-pass', path: '/youri-backup.json', auto: true, lastSync: 1700000000000, lastCount: 3 }))`);
+const legacyLoaded = new Promise((resolve) => cdp.on('Page.loadEventFired', resolve));
+await cdp.send('Page.reload');
+await legacyLoaded;
+await sleep(700);
+const legacy = await evaluate("({ mode: cloud.mode, email: cloud.webdav.email, auto: cloud.auto, lastCount: cloud.lastCount, serverUser: cloud.server.user })");
+await evaluate("localStorage.clear()");
+const cleanLoaded = new Promise((resolve) => cdp.on('Page.loadEventFired', resolve));
+await cdp.send('Page.reload');
+await cleanLoaded;
+await sleep(700);
+
 async function shot(name) {
   const result = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
   fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(result.data, 'base64'));
@@ -206,6 +219,7 @@ async function shot(name) {
 }
 
 const results = {};
+results.legacyMigrated = legacy;
 
 // 先建一个日子
 await evaluate("document.querySelector('#fabNew').click()");
@@ -232,26 +246,32 @@ results.initialLunar = await evaluate("JSON.parse(localStorage.getItem('youri.st
 await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()"); await sleep(350); await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(450);
 
+// 默认是自建服务器，先切到坚果云通道
+results.defaultMode = await evaluate("document.querySelector('#syncModeSeg .seg-btn.on').dataset.mode");
+await evaluate("document.querySelector('[data-act=\"pick-sync-mode\"][data-mode=\"webdav\"]').click()");
+await sleep(320);
+results.webdavFieldsVisible = await evaluate("!document.querySelector('#webdavFields').hidden && document.querySelector('#serverFields').hidden");
+
 // 错误密码
 await evaluate(`(() => {
   document.querySelector('#davUser').value = 'test@example.com';
   document.querySelector('#davPass').value = 'wrong-pass';
 })()`);
-await evaluate("document.querySelector('[data-act=\"dav-connect\"]').click()");
+await evaluate("document.querySelector('[data-act=\"sync-connect\"]').click()");
 await sleep(800);
 results.wrongPasswordStatus = await evaluate("document.querySelector('#cloudStatusTitle').textContent");
 results.wrongPasswordMsg = await evaluate("document.querySelector('#cloudMsg').textContent");
 
 // 正确密码
 await evaluate("document.querySelector('#davPass').value = 'app-pass'");
-await evaluate("document.querySelector('[data-act=\"dav-connect\"]').click()");
+await evaluate("document.querySelector('[data-act=\"sync-connect\"]').click()");
 await sleep(900);
 results.connectedStatus = await evaluate("document.querySelector('#cloudStatusTitle').textContent");
 results.connectedSub = await evaluate("document.querySelector('#cloudStatusSub').textContent");
 results.connectRequests = davLog.filter((l) => l.startsWith('GET')).length;
 
 // 上传
-await evaluate("document.querySelector('[data-act=\"dav-upload\"]').click()");
+await evaluate("document.querySelector('[data-act=\"sync-upload\"]').click()");
 await sleep(900);
 results.uploadMsg = await evaluate("document.querySelector('#cloudMsg').textContent");
 results.cloudEvents = stored ? JSON.parse(stored).events.length : 0;
@@ -320,7 +340,7 @@ results.eventsBeforeRestore = await evaluate("document.querySelectorAll('.event'
 
 await evaluate("document.querySelector('[data-act=\"open-settings\"]').click()"); await sleep(350); await evaluate("document.querySelector('[data-act=\"settings-sync\"]').click()");
 await sleep(400);
-await evaluate("document.querySelector('[data-act=\"dav-restore\"]').click()");
+await evaluate("document.querySelector('[data-act=\"sync-restore\"]').click()");
 await sleep(700);
 results.restoreConfirmVisible = await evaluate("!!document.querySelector('#confirmLayer.open')");
 await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
@@ -346,17 +366,21 @@ await evaluate("document.querySelector('[data-act=\"sync-close\"]').click()");
 await sleep(350);
 
 // 断开连接
-await evaluate("document.querySelector('[data-act=\"dav-disconnect\"]').click()");
+await evaluate("document.querySelector('[data-act=\"sync-disconnect\"]').click()");
 await sleep(400);
 await evaluate("document.querySelector('[data-act=\"confirm-ok\"]').click()");
 await sleep(600);
 results.disconnectedStatus = await evaluate("document.querySelector('#cloudStatusTitle').textContent");
-results.cloudKey = await evaluate("localStorage.getItem('youri.cloud.v1')");
-results.customBaseValidation = await evaluate(`(() => ({
-  ok: validateSyncDraft({ base: 'https://cloud.example.com/remote.php/dav', email: 'alice', password: 'p' }) === '',
-  badBase: validateSyncDraft({ base: 'ftp://x', email: 'alice', password: 'p' }).includes('http'),
-  mailStillRequired: validateSyncDraft({ base: '', email: 'alice', password: 'p' }).includes('邮箱')
-}))()`);
+results.syncKey = await evaluate("localStorage.getItem('youri.sync.v2')");
+results.customBaseValidation = await evaluate(`(() => {
+  const dav = (base) => validateSyncDraft({ mode: 'webdav', webdav: { base, email: 'alice', password: 'p' } });
+  return {
+    ok: dav('https://cloud.example.com/remote.php/dav') === '',
+    badBase: dav('ftp://x').includes('http'),
+    mailStillRequired: dav('').includes('邮箱'),
+    serverNeedsPassword: validateSyncDraft({ mode: 'server', server: { base: '', user: 'youri', password: '' } }).includes('密码')
+  };
+})()`);
 
 results.errors = errors;
 console.log(JSON.stringify(results, null, 2));
