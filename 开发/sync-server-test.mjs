@@ -219,7 +219,7 @@ await new Promise((resolve) => apiServer.listen(API_PORT, '127.0.0.1', resolve))
 const edge = spawn(EDGE, [
   '--headless=new',
   `--remote-debugging-port=${DEBUG_PORT}`,
-  `--user-data-dir=${path.join(process.env.TEMP, 'youri-server-sync-profile')}`,
+  `--user-data-dir=${path.join(ROOT, 'Temp', 'edge-profile-server')}`,
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-gpu',
