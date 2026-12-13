@@ -271,7 +271,14 @@ function eventHTML(ev, sortMeta, extraMeta) {
   if (sortMeta) {
     return `<div class="event sorting" data-id="${ev.id}">${body}${sortArrowsHTML('event', ev.id, sortMeta.first, sortMeta.last)}</div>`;
   }
-  return `<button class="event" data-act="open-event" data-id="${ev.id}">${body}</button>`;
+  /* 行本身向左平移，右侧垫着「编辑 / 删除」；sorting 行不参与左滑，免得和长按拖拽抢手势 */
+  return `<div class="event-swipe" data-id="${ev.id}">
+    <div class="event-actions">
+      <button class="event-act edit" data-act="edit-event" data-id="${ev.id}" aria-label="编辑「${esc(ev.name)}」">${ICONS.edit}<span>编辑</span></button>
+      <button class="event-act delete" data-act="delete-event" data-id="${ev.id}" aria-label="删除「${esc(ev.name)}」">${ICONS.trash}<span>删除</span></button>
+    </div>
+    <button class="event" data-act="open-event" data-id="${ev.id}">${body}</button>
+  </div>`;
 }
 
 function subfolderHTML(sub, sortMeta) {

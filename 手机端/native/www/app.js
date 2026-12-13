@@ -207,7 +207,83 @@ document.addEventListener('pointermove', (event) => {
 document.addEventListener('pointerup', endEventPress);
 document.addEventListener('pointercancel', endEventPress);
 
+/* 首页日子行：向左滑动露出「编辑 / 删除」。竖向移动仍然滚页面，排序模式不参与 */
+const SWIPE_ACTIONS_WIDTH = 128;
+let swipeRow = null;
+let swipeTapGuard = 0;
+
+function swipeWrapOf(node) {
+  return node && node.closest ? node.closest('#homeList .event-swipe') : null;
+}
+
+function closeEventSwipe(except) {
+  document.querySelectorAll('#homeList .event-swipe.open').forEach((wrap) => {
+    if (wrap !== except) wrap.classList.remove('open');
+  });
+}
+
+document.addEventListener('pointerdown', (event) => {
+  swipeTapGuard = 0;
+  if (sorting || event.button > 0) return;
+  const wrap = swipeWrapOf(event.target);
+  if (!wrap) {
+    closeEventSwipe();
+    return;
+  }
+  /* 操作按钮自己处理点击，不进入滑动流程 */
+  if (event.target.closest('.event-act')) return;
+  const row = wrap.querySelector('.event');
+  if (!row) return;
+  closeEventSwipe(wrap);
+  swipeRow = {
+    wrap,
+    row,
+    startX: event.clientX,
+    startY: event.clientY,
+    base: wrap.classList.contains('open') ? -SWIPE_ACTIONS_WIDTH : 0,
+    axis: '',
+    dx: 0
+  };
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (!swipeRow) return;
+  const dx = event.clientX - swipeRow.startX;
+  const dy = event.clientY - swipeRow.startY;
+  if (!swipeRow.axis) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    /* 竖向意图更明显就放弃这次滑动，交还页面滚动 */
+    if (Math.abs(dy) >= Math.abs(dx)) {
+      swipeRow = null;
+      return;
+    }
+    swipeRow.axis = 'x';
+    swipeRow.wrap.classList.add('dragging');
+  }
+  /* 右滑最多回到原位；左滑允许 16px 的过冲，松手再吸附 */
+  const offset = Math.min(0, Math.max(-SWIPE_ACTIONS_WIDTH - 16, swipeRow.base + dx));
+  swipeRow.dx = offset;
+  swipeRow.wrap.style.setProperty('--swipe-x', `${offset}px`);
+});
+
+function endEventSwipe() {
+  if (!swipeRow) return;
+  const swipe = swipeRow;
+  swipeRow = null;
+  if (swipe.axis !== 'x') return; /* 只是点按，交给 click */
+  swipe.wrap.classList.remove('dragging');
+  swipe.wrap.style.removeProperty('--swipe-x');
+  swipe.wrap.classList.toggle('open', swipe.dx <= -SWIPE_ACTIONS_WIDTH / 2);
+  /* 滑动后浏览器还会补一次 click，别让它顺带打开详情 */
+  swipeTapGuard = Date.now();
+}
+
+document.addEventListener('pointerup', endEventSwipe);
+document.addEventListener('pointercancel', endEventSwipe);
+
 document.addEventListener('click', (event) => {
+  /* 松手后紧接着的那次 click 是滑动带来的，忽略掉 */
+  if (Date.now() - swipeTapGuard < 220) return;
   const tab = event.target.closest('.tab');
   if (tab) {
     switchView(tab.dataset.view);
@@ -438,17 +514,26 @@ document.addEventListener('click', (event) => {
     case 'search-clear':
       clearHomeSearch();
       break;
-    case 'open-event':
+    case 'open-event': {
+      /* 已滑开的行，点一下先收起，不打开详情 */
+      const wrap = swipeWrapOf(el);
+      if (wrap && wrap.classList.contains('open')) {
+        closeEventSwipe();
+        break;
+      }
       openDetail(el.dataset.id);
       break;
+    }
     case 'detail-close':
       closeDetail();
       break;
     case 'edit-event':
+      closeEventSwipe();
       closeDetail();
       openEditor(state.events.find((e) => e.id === el.dataset.id) || null);
       break;
     case 'delete-event':
+      closeEventSwipe();
       deleteEvent(el.dataset.id);
       break;
 

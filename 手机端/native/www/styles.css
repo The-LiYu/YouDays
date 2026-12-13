@@ -1024,9 +1024,83 @@ body.event-dragging {
 }
 
 .event + .event,
+.event-swipe + .event-swipe,
 .subfolder + .subfolder,
 .folder-pad > .events + .subfolder {
   border-top: 1px solid var(--line-2);
+}
+
+/* ---------------- 首页日子行左滑 ---------------- */
+/* 行本身平移，右侧的「编辑 / 删除」一直垫在下面；只在滑动或已打开时可见 */
+.event-swipe {
+  position: relative;
+  overflow: hidden;
+}
+
+.event-swipe > .event {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  transform: translateX(var(--swipe-x, 0px));
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: pan-y;
+}
+
+.event-swipe.dragging > .event {
+  transition: none;
+}
+
+.event-swipe.open {
+  --swipe-x: -128px;
+}
+
+.event-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  visibility: hidden;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.event-act + .event-act {
+  box-shadow: inset 1px 0 0 var(--line);
+}
+
+.event-swipe.dragging .event-actions,
+.event-swipe.open .event-actions {
+  visibility: visible;
+}
+
+.event-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 64px;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+  background: var(--bg-2);
+  transition: filter 0.15s;
+}
+
+.event-act svg {
+  width: 16px;
+  height: 16px;
+}
+
+.event-act:active {
+  filter: brightness(0.95);
+}
+
+.event-act.delete {
+  color: var(--danger);
+  background: var(--accent-soft);
 }
 
 .event-main {
