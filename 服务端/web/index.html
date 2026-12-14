@@ -4,199 +4,469 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f3eee5">
+<meta name="description" content="优日云同步后台：查看云端快照、下载历史版本、管理账号。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23c2544a'/%3E%3Cpath d='M9 21V11l7 6 7-6v10' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<title>优日 · 云同步</title>
+<title>优日 · 云同步后台</title>
 <style>
   :root {
-    --bg: #f6f2eb;
+    --bg: #f3eee5;
+    --bg-2: #faf7f1;
     --card: #fffdf9;
-    --line: #ece4d8;
+    --line: #e7ddcd;
+    --line-2: #f1e9dc;
     --ink: #231e18;
-    --ink-2: #5d5449;
-    --ink-3: #8a7f71;
-    --brand: #c2544a;
-    --brand-soft: #fbeeea;
+    --ink-2: #5b5247;
+    --muted: #776c5d;
+    --brand: #c8553d;
+    --brand-deep: #b0422c;
+    --brand-soft: #faeae4;
     --ok: #4b7a53;
-    --shadow: 0 12px 30px rgba(60, 44, 26, .07);
+    --danger: #b33a2b;
+    --danger-soft: #fbedeb;
+    --r-lg: 16px;
+    --r-md: 12px;
+    --r-sm: 10px;
+    --shadow: 0 1px 2px rgba(60, 44, 26, .04), 0 16px 32px -24px rgba(60, 44, 26, .28);
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC",
+      "Microsoft YaHei", "Segoe UI", sans-serif;
+    --serif: "Songti SC", "Noto Serif CJK SC", "Noto Serif", Georgia, serif;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
   body {
     min-height: 100vh;
-    background: linear-gradient(180deg, #f8f4ee 0%, var(--bg) 32%, var(--bg) 100%);
+    background:
+      radial-gradient(90% 46% at 100% 0%, rgba(226, 173, 145, .13), transparent 62%),
+      radial-gradient(80% 42% at 0% 100%, rgba(145, 168, 133, .1), transparent 60%),
+      var(--bg);
     color: var(--ink);
-    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    -webkit-text-size-adjust: 100%;
+    font: 15px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
+  .wrap { width: min(100% - 40px, 1080px); margin-inline: auto; }
+
+  /* ---------- 顶栏 ---------- */
   .top {
-    position: sticky; top: 0; z-index: 5;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 14px max(16px, env(safe-area-inset-left)) 12px;
-    background: rgba(246, 242, 235, .88);
-    backdrop-filter: saturate(160%) blur(12px);
-    border-bottom: 1px solid rgba(236, 228, 216, .8);
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(243, 238, 229, .88);
+    -webkit-backdrop-filter: saturate(150%) blur(12px);
+    backdrop-filter: saturate(150%) blur(12px);
+    border-bottom: 1px solid rgba(231, 221, 205, .85);
   }
-  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; letter-spacing: .04em; font-weight: 600; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(75, 122, 83, .12); }
-  .dot.bad { background: #b4463c; box-shadow: 0 0 0 4px rgba(180, 70, 60, .12); }
-  .who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
-  main { width: min(760px, 100%); margin: 0 auto; padding: 18px 16px 48px; }
-  .card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
-    padding: 18px 18px 16px; box-shadow: var(--shadow); margin-bottom: 14px;
+  .top-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .seal {
+    flex: none; width: 30px; height: 30px; border-radius: 9px; overflow: hidden;
+    background: linear-gradient(145deg, #d56a4d, #b74730);
+    box-shadow: 0 6px 14px -8px rgba(176, 66, 44, .8);
   }
-  h1 { margin: 2px 0 6px; font-size: 20px; letter-spacing: .02em; }
-  h2 { margin: 0; font-size: 15px; letter-spacing: .02em; }
-  p { margin: 6px 0; }
-  .muted { color: var(--ink-3); font-size: 13px; }
-  .hint { color: var(--ink-2); font-size: 13px; margin: 0 0 14px; }
-  .row { display: flex; align-items: center; gap: 10px; }
-  .between { justify-content: space-between; }
-  .login { max-width: 420px; margin: 8vh auto 0; }
-  label { display: block; margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
-  input[type=text], input[type=password] {
-    width: 100%; margin-top: 6px; padding: 11px 13px;
-    border: 1px solid var(--line); border-radius: 12px; background: #fff;
-    color: var(--ink); font: inherit; outline: none;
-  }
-  input:focus { border-color: #d8c7b2; box-shadow: 0 0 0 3px rgba(194, 84, 74, .1); }
-  button { font: inherit; cursor: pointer; border-radius: 12px; border: 1px solid transparent; transition: .16s; }
-  button:active { transform: scale(.985); }
-  .primary {
-    width: 100%; margin-top: 16px; padding: 12px 16px;
-    background: var(--brand); color: #fff; font-weight: 600; letter-spacing: .04em;
-    box-shadow: 0 8px 18px rgba(194, 84, 74, .22);
-  }
-  .primary:hover { background: #b64b41; }
-  .ghost { padding: 7px 12px; background: #fff; border-color: var(--line); color: var(--ink-2); font-size: 13px; }
-  .ghost:hover { border-color: #d8c7b2; color: var(--ink); }
-  .ghost.danger-text { color: #b4463c; border-color: #f0d9d5; }
-  .link { background: none; border: 0; padding: 0; color: var(--ink-3); font-size: 13px; text-decoration: underline; }
-  .msg { min-height: 20px; margin: 10px 0 0; font-size: 13px; color: #b4463c; }
-  .msg.ok { color: var(--ok); }
-  .tabs { display: flex; gap: 6px; padding: 4px; margin-bottom: 14px; background: #efe8dd; border-radius: 14px; }
-  .tab {
-    flex: 1; padding: 9px 10px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 500;
-  }
-  .tab.on { background: var(--card); color: var(--ink); box-shadow: 0 3px 10px rgba(60, 44, 26, .07); }
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 4px; }
-  .stats div { padding: 10px 8px; background: #faf6ef; border: 1px solid var(--line); border-radius: 12px; text-align: center; }
-  .stats b { display: block; font-size: 17px; font-weight: 600; letter-spacing: .01em; }
-  .stats span { display: block; font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+  .seal svg { display: block; width: 100%; height: 100%; }
+  .seal--lg { width: 46px; height: 46px; border-radius: 13px; }
+  .brand-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .brand-text b { font-size: 16px; font-weight: 600; letter-spacing: .1em; }
+  .brand-text span { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; white-space: nowrap; }
+  .who { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ink-2); min-width: 0; }
+  .who-name { font-weight: 600; color: var(--ink); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge {
-    padding: 1px 7px; border-radius: 999px; background: var(--brand-soft); color: var(--brand);
-    font-size: 11px; font-weight: 600; letter-spacing: .02em; vertical-align: 1px;
+    padding: 1px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-deep);
+    font-size: 11.5px; font-weight: 600; letter-spacing: .02em; white-space: nowrap;
   }
-  .list { margin-top: 12px; }
+  .badge--quiet { background: #efe8dd; color: var(--ink-2); }
+  .link {
+    border: 0; background: none; padding: 0 2px; min-height: 24px; font: inherit; font-size: 13px;
+    color: var(--muted); text-decoration: underline; text-underline-offset: 3px;
+    cursor: pointer; border-radius: 6px;
+  }
+  .link:hover { color: var(--ink); }
+  .who .link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; margin-right: -4px; }
+
+  main { padding: 28px 0 56px; }
+
+  /* ---------- 登录 ---------- */
+  .login { max-width: 420px; margin: 5vh auto 0; }
+  .login-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+    padding: 28px 26px 24px; box-shadow: var(--shadow);
+  }
+  .login-head { text-align: center; display: grid; justify-items: center; gap: 12px; }
+  .login-head h1 { margin: 2px 0 0; font-size: 24px; font-weight: 600; letter-spacing: .04em; }
+  .login-head .lead { margin: 0; font-size: 14px; line-height: 1.65; color: var(--ink-2); max-width: 30ch; }
+  form { margin-top: 22px; }
+  label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+  .field { margin-bottom: 14px; }
+  input[type=text], input[type=password] {
+    width: 100%; height: 46px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: var(--r-md); background: #fff;
+    color: var(--ink); font: inherit; font-size: 16px; outline: none;
+    transition: border-color .16s, box-shadow .16s;
+  }
+  input::placeholder { color: #a2978a; }
+  input:hover { border-color: #d8c7b2; }
+  input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(200, 85, 61, .13); }
+  input:focus-visible { outline: none; }
+  .login-foot { margin: 16px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+
+  /* ---------- 按钮 ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 44px; padding: 0 20px; border-radius: var(--r-md);
+    border: 1px solid transparent; font: inherit; font-size: 14.5px; font-weight: 600;
+    letter-spacing: .02em; cursor: pointer; white-space: nowrap;
+    transition: background-color .16s, border-color .16s, color .16s, transform .12s, box-shadow .16s;
+  }
+  .btn:active { transform: translateY(1px) scale(.99); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 10px 20px -12px rgba(200, 85, 61, .75); }
+  .btn-primary:not(:disabled):hover { background: var(--brand-deep); box-shadow: 0 12px 22px -12px rgba(176, 66, 44, .8); }
+  .btn-ghost { background: #fff; border-color: var(--line); color: var(--ink-2); }
+  .btn-ghost:not(:disabled):hover { border-color: #d3c1aa; color: var(--ink); background: var(--bg-2); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-danger:not(:disabled):hover { background: #9d3024; }
+  .btn-danger-line { background: #fff; border-color: #eccfc9; color: var(--danger); }
+  .btn-danger-line:hover { background: var(--danger-soft); }
+  .btn-block { width: 100%; }
+  .btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 500; border-radius: var(--r-sm); }
+  button:focus-visible, .link:focus-visible {
+    outline: 2px solid rgba(200, 85, 61, .6); outline-offset: 2px;
+  }
+  .msg { min-height: 20px; margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--danger); }
+  .msg.ok { color: var(--ok); }
+
+  /* ---------- 页面头与分段 ---------- */
+  .view-bar {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 18px; flex-wrap: wrap; margin-bottom: 20px;
+  }
+  .view-head h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: .02em; }
+  .view-head .lead { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); }
+  .tabs {
+    display: inline-flex; gap: 4px; padding: 4px;
+    background: #ebe4d8; border-radius: 13px;
+  }
+  .tab {
+    min-height: 38px; padding: 0 16px; border: 0; border-radius: 10px;
+    background: transparent; color: var(--ink-2); font: inherit; font-size: 14px;
+    font-weight: 500; cursor: pointer; transition: background-color .16s, color .16s, box-shadow .16s;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 2px 8px rgba(60, 44, 26, .09); }
+
+  /* ---------- 栅格与卡片 ---------- */
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+  .col-main, .col-side { display: grid; gap: 20px; min-width: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--r-lg); padding: 22px 22px 20px; box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 4px; flex-wrap: wrap;
+  }
+  .card-head > div { min-width: 0; }
+  .card h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .04em; }
+  .card .note, .note { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .card-head .note { margin: 0; white-space: nowrap; }
+  .chip {
+    padding: 2px 10px; border-radius: 999px; background: var(--brand-soft);
+    color: var(--brand-deep); font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .chip--quiet { background: #efe8dd; color: var(--ink-2); }
+
+  /* ---------- 快照 ---------- */
+  .snap-when {
+    margin: 8px 0 0; font-family: var(--serif); font-size: 19px; line-height: 1.5;
+    color: var(--ink); letter-spacing: .01em;
+  }
+  .snap-when.is-empty { font-family: var(--sans); font-size: 14px; color: var(--ink-2); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0 4px; }
+  .stat {
+    padding: 12px 8px 10px; background: var(--bg-2); border: 1px solid var(--line-2);
+    border-radius: var(--r-md); text-align: center;
+  }
+  .stat b {
+    display: block; font-family: var(--serif); font-size: 26px; font-weight: 600;
+    line-height: 1.1; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
+  }
+  .stat span { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .snap-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
+  .snap-foot .note { margin: 0; flex: 1; min-width: 180px; }
+
+  /* ---------- 列表 ---------- */
+  .list { margin-top: 10px; }
   .item {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 11px 0; border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 0; border-top: 1px solid var(--line-2);
   }
   .item:first-child { border-top: 0; }
-  .item .who-line { min-width: 0; }
-  .item .name { font-size: 14px; font-weight: 600; letter-spacing: .01em; }
-  .item .sub { font-size: 12px; color: var(--ink-3); }
-  .item .acts { display: flex; gap: 6px; flex-shrink: 0; }
-  .empty { padding: 16px 0 4px; color: var(--ink-3); font-size: 13px; }
+  .who-line { min-width: 0; }
+  .item .name { font-size: 14.5px; font-weight: 600; letter-spacing: .01em; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .item .sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+  .item .acts { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .self-mark { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .empty {
+    margin: 4px 0 2px; padding: 18px 16px; background: var(--bg-2);
+    border: 1px dashed var(--line); border-radius: var(--r-md);
+    font-size: 13.5px; line-height: 1.6; color: var(--muted);
+  }
+
+  /* ---------- 侧栏 ---------- */
+  .facts { margin: 14px 0 0; display: grid; gap: 10px; }
+  .facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .facts dt { font-size: 12.5px; color: var(--muted); }
+  .facts dd { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--ink); text-align: right; word-break: break-all; }
+  .card .btn-block { margin-top: 16px; }
+  .svc { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13.5px; color: var(--ink-2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(75, 122, 83, .12); flex: none; }
+  .dot.bad { background: var(--danger); box-shadow: 0 0 0 4px rgba(179, 58, 43, .12); }
+  .addr {
+    display: block; margin-top: 12px; padding: 9px 11px; background: var(--bg-2);
+    border: 1px solid var(--line-2); border-radius: var(--r-sm);
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--ink-2); word-break: break-all;
+  }
+
+  /* ---------- 弹窗 ---------- */
   .mask {
     position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
-    padding: 18px; background: rgba(35, 30, 24, .38); backdrop-filter: blur(3px);
+    padding: 18px; background: rgba(35, 30, 24, .4);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
   }
   .dialog {
     width: min(420px, 100%); max-height: 86vh; overflow: auto;
-    background: var(--card); border-radius: 18px; padding: 20px; box-shadow: 0 24px 50px rgba(35, 30, 24, .22);
+    background: var(--card); border-radius: var(--r-lg); padding: 22px;
+    box-shadow: 0 30px 60px rgba(35, 30, 24, .26);
   }
-  .dialog h3 { margin: 0 0 4px; font-size: 17px; }
-  .dialog .acts { display: flex; gap: 8px; margin-top: 18px; }
-  .dialog .acts button { flex: 1; padding: 11px 12px; }
-  .dialog .acts .primary { margin-top: 0; }
+  .dialog h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: .02em; }
+  .dialog .muted { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+  .dialog label { margin: 16px 0 6px; }
+  .dialog .acts { display: flex; gap: 8px; margin-top: 20px; }
+  .dialog .acts button { flex: 1; }
   .secret {
-    margin: 12px 0 0; padding: 12px 14px; background: #faf6ef; border: 1px dashed #d8c7b2; border-radius: 12px;
-    font: 600 15px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .06em; word-break: break-all;
+    margin: 14px 0 0; padding: 12px 14px; background: var(--bg-2);
+    border: 1px dashed #d8c7b2; border-radius: var(--r-md);
+    font: 600 15px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+    letter-spacing: .06em; word-break: break-all;
   }
+  .check {
+    display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 8px 0;
+    min-height: 44px; font-size: 13.5px; color: var(--ink-2); cursor: pointer;
+  }
+  .check input { width: 17px; height: 17px; margin: 0; accent-color: var(--brand); }
+
+  /* ---------- 提示与页脚 ---------- */
   .toast {
     position: fixed; left: 50%; bottom: 28px; z-index: 40; transform: translateX(-50%);
-    padding: 10px 16px; border-radius: 999px; background: rgba(35, 30, 24, .9); color: #fff; font-size: 13px;
-    box-shadow: 0 10px 26px rgba(35, 30, 24, .24); max-width: 86vw;
+    max-width: min(86vw, 460px); padding: 10px 18px; border-radius: 999px;
+    background: rgba(35, 30, 24, .92); color: #fff; font-size: 13.5px; line-height: 1.45;
+    box-shadow: 0 12px 28px rgba(35, 30, 24, .28); text-align: center;
   }
-  .toast.bad { background: rgba(180, 70, 60, .95); }
-  footer { margin-top: 22px; text-align: center; font-size: 12px; color: var(--ink-3); }
-  footer code { font-size: 11px; color: #8a6f4e; }
-  @media (max-width: 420px) {
+  .toast.bad { background: rgba(179, 58, 43, .96); }
+  footer.foot {
+    display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 0 0; font-size: 12.5px; color: var(--muted); text-align: center;
+  }
+  footer.foot .sep { color: #c3b8a8; }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 959px) {
+    .cols { grid-template-columns: 1fr; }
+    .col-side { grid-template-columns: 1fr 1fr; align-items: start; }
+    .col-side .card { height: 100%; }
+  }
+  @media (max-width: 639px) {
+    .col-side { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 639px) {
+    .wrap { width: calc(100% - 32px); }
+    main { padding-top: 20px; }
+    .brand-text span { display: none; }
+    .login { margin-top: 2vh; }
+    .login-card { padding: 24px 20px 22px; }
+    .view-bar { align-items: stretch; flex-direction: column; gap: 14px; }
+    .view-head h1 { font-size: 23px; }
+    .tabs { width: 100%; }
+    .tab { flex: 1; min-height: 44px; }
+    .card { padding: 18px 16px 16px; }
     .stats { grid-template-columns: repeat(2, 1fr); }
+    .stat { display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 10px 8px; }
+    .stat b { font-size: 22px; }
+    .stat span { margin-top: 0; }
+    .snap-foot .btn { width: 100%; }
     .item { flex-wrap: wrap; }
-    .item .acts { width: 100%; justify-content: flex-end; }
+    .item .acts { width: 100%; justify-content: flex-start; }
+    .btn-sm { min-height: 40px; }
+    .who-name { max-width: 90px; }
   }
 </style>
 </head>
 <body>
 
 <header class="top">
-  <div class="brand"><span class="dot" id="healthDot"></span>优日 · 云同步</div>
-  <div class="who" id="whoBox" hidden>
-    <span id="whoName"></span>
-    <span class="badge" id="whoRole" hidden>管理员</span>
-    <button class="link" id="logoutBtn" type="button">退出</button>
+  <div class="wrap top-in">
+    <div class="brand">
+      <span class="seal" aria-hidden="true">
+        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#D66A4D"/><stop offset="1" stop-color="#B84730"/>
+          </linearGradient></defs>
+          <rect width="64" height="64" rx="14.5" fill="url(#g1)"/>
+          <rect x="13.5" y="16" width="37" height="39" rx="4.5" fill="#FBF3E6"/>
+          <path d="M18 16h28a4.5 4.5 0 0 1 4.5 4.5V26h-37v-5.5A4.5 4.5 0 0 1 18 16Z" fill="#9E3A27"/>
+          <rect x="21.2" y="11.5" width="2.4" height="8" rx="1.2" fill="#FBF3E6"/>
+          <rect x="40.4" y="11.5" width="2.4" height="8" rx="1.2" fill="#FBF3E6"/>
+          <rect x="20.5" y="31" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="29.5" y="31" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="38.5" y="31" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="20.5" y="39" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="29.5" y="39" width="5" height="5" rx="1.3" fill="#C8553D"/>
+          <rect x="38.5" y="39" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="20.5" y="47" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="29.5" y="47" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          <rect x="38.5" y="47" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+        </svg>
+      </span>
+      <div class="brand-text"><b>优日</b><span>云同步后台</span></div>
+    </div>
+    <div class="who" id="whoBox" hidden>
+      <span class="who-name" id="whoName"></span>
+      <span class="badge" id="whoRole" hidden>管理员</span>
+      <button class="link" id="logoutBtn" type="button">退出</button>
+    </div>
   </div>
 </header>
 
-<main>
-  <section class="card login" id="loginView">
-    <h1>登录</h1>
-    <p class="hint">用「优日」App 同步页里的那组账号密码登录，查看云端备份、管理账号。</p>
-    <label>账号<input id="loginUser" type="text" autocomplete="username" spellcheck="false" placeholder="youri"></label>
-    <label>密码<input id="loginPass" type="password" autocomplete="current-password" placeholder="服务器上设的密码"></label>
-    <button class="primary" id="loginBtn" type="button">登录</button>
-    <p class="msg" id="loginMsg"></p>
+<main class="wrap">
+  <section class="login" id="loginView" aria-labelledby="loginTitle">
+    <div class="login-card">
+      <div class="login-head">
+        <span class="seal seal--lg" aria-hidden="true">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+            <rect width="64" height="64" rx="14.5" fill="#C8553D"/>
+            <rect x="13.5" y="16" width="37" height="39" rx="4.5" fill="#FBF3E6"/>
+            <path d="M18 16h28a4.5 4.5 0 0 1 4.5 4.5V26h-37v-5.5A4.5 4.5 0 0 1 18 16Z" fill="#9E3A27"/>
+            <rect x="21.2" y="11.5" width="2.4" height="8" rx="1.2" fill="#FBF3E6"/>
+            <rect x="40.4" y="11.5" width="2.4" height="8" rx="1.2" fill="#FBF3E6"/>
+            <rect x="20.5" y="31" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="29.5" y="31" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="38.5" y="31" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="20.5" y="39" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="29.5" y="39" width="5" height="5" rx="1.3" fill="#C8553D"/>
+            <rect x="38.5" y="39" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="20.5" y="47" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="29.5" y="47" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+            <rect x="38.5" y="47" width="5" height="5" rx="1.3" fill="#DFCEB7"/>
+          </svg>
+        </span>
+        <h1 id="loginTitle">登录后台</h1>
+        <p class="lead">用「优日」App 同步页里的那组账号密码登录，查看云端备份、下载历史版本、管理账号。</p>
+      </div>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginUser">账号</label>
+          <input id="loginUser" type="text" autocomplete="username" spellcheck="false" placeholder="youri">
+        </div>
+        <div class="field">
+          <label for="loginPass">密码</label>
+          <input id="loginPass" type="password" autocomplete="current-password" placeholder="服务器上设的密码">
+        </div>
+        <button class="btn btn-primary btn-block" id="loginBtn" type="submit">登录</button>
+      </form>
+      <p class="msg" id="loginMsg" role="status" aria-live="polite"></p>
+    </div>
+    <p class="login-foot">登录状态只在当前标签页有效，关掉标签页即退出。</p>
   </section>
 
   <section id="appView" hidden>
-    <nav class="tabs">
-      <button class="tab on" type="button" data-tab="mine">我的备份</button>
-      <button class="tab" type="button" data-tab="users" id="usersTab" hidden>账号管理</button>
-    </nav>
-
-    <div id="minePane">
-      <section class="card">
-        <div class="row between">
-          <h2>云端快照</h2>
-          <span class="muted" id="metaRev">—</span>
-        </div>
-        <p class="muted" id="metaTime">正在读取…</p>
-        <div class="stats">
-          <div><b id="cntEvents">0</b><span>日子</span></div>
-          <div><b id="cntBirthdays">0</b><span>生日</span></div>
-          <div><b id="cntTodos">0</b><span>待办</span></div>
-          <div><b id="cntBytes">0</b><span>大小</span></div>
-        </div>
-        <button class="primary" id="downloadBtn" type="button">下载当前备份</button>
-      </section>
-
-      <section class="card">
-        <h2>历史版本</h2>
-        <div class="list" id="versionList"><p class="empty">正在读取…</p></div>
-      </section>
+    <div class="view-bar">
+      <div class="view-head">
+        <h1 id="viewTitle">我的备份</h1>
+        <p class="lead" id="viewLead">云端快照和历史版本，只有账号本人能看到。</p>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="后台页面">
+        <button class="tab on" type="button" role="tab" data-tab="mine" id="mineTab"
+          aria-selected="true" aria-controls="minePane">我的备份</button>
+        <button class="tab" type="button" role="tab" data-tab="users" id="usersTab" hidden
+          aria-selected="false" aria-controls="usersPane">账号管理</button>
+      </nav>
     </div>
 
-    <div id="usersPane" hidden>
-      <section class="card">
-        <div class="row between">
-          <h2>账号</h2>
-          <button class="ghost" id="newUserBtn" type="button">新建账号</button>
+    <div id="minePane" role="tabpanel" aria-labelledby="mineTab">
+      <div class="cols">
+        <div class="col-main">
+          <section class="card" aria-labelledby="snapTitle">
+            <div class="card-head">
+              <h2 id="snapTitle">云端快照</h2>
+              <span class="chip" id="metaRev">—</span>
+            </div>
+            <p class="snap-when" id="metaTime">正在读取…</p>
+            <div class="stats">
+              <div class="stat"><b id="cntEvents">0</b><span>日子</span></div>
+              <div class="stat"><b id="cntBirthdays">0</b><span>生日</span></div>
+              <div class="stat"><b id="cntTodos">0</b><span>待办</span></div>
+              <div class="stat"><b id="cntBytes">0</b><span>大小</span></div>
+            </div>
+            <div class="snap-foot">
+              <button class="btn btn-primary" id="downloadBtn" type="button">下载当前备份</button>
+              <p class="note">JSON 文件，可在 App 的「备份与迁移」里导入。</p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="verTitle">
+            <div class="card-head">
+              <h2 id="verTitle">历史版本</h2>
+              <span class="note" id="verCount"></span>
+            </div>
+            <div class="list" id="versionList"><p class="empty">正在读取…</p></div>
+          </section>
+        </div>
+
+        <aside class="col-side">
+          <section class="card" aria-labelledby="accTitle">
+            <h2 id="accTitle">当前账号</h2>
+            <dl class="facts">
+              <div><dt>账号</dt><dd id="factUser">—</dd></div>
+              <div><dt>角色</dt><dd id="factRole">—</dd></div>
+              <div><dt>建号时间</dt><dd id="factCreated">—</dd></div>
+            </dl>
+            <button class="btn btn-ghost btn-block" id="selfPassBtn" type="button">修改我的密码</button>
+          </section>
+
+          <section class="card" aria-labelledby="svcTitle">
+            <h2 id="svcTitle">同步服务</h2>
+            <p class="svc"><span class="dot" id="healthDot"></span><span id="healthText">检查中</span></p>
+            <p class="note">手机 App 同步页填这个地址，账号和这里相同。</p>
+            <code class="addr" id="addrText">—</code>
+            <button class="btn btn-ghost btn-block" id="refreshBtn" type="button">刷新数据</button>
+          </section>
+        </aside>
+      </div>
+    </div>
+
+    <div id="usersPane" role="tabpanel" aria-labelledby="usersTab" hidden>
+      <section class="card" aria-labelledby="userTitle">
+        <div class="card-head">
+          <div>
+            <h2 id="userTitle">账号</h2>
+            <p class="note" id="userCount"></p>
+          </div>
+          <button class="btn btn-primary" id="newUserBtn" type="button">新建账号</button>
         </div>
         <div class="list" id="userList"><p class="empty">正在读取…</p></div>
       </section>
     </div>
   </section>
 
-  <footer>
-    服务状态：<code id="healthText">检查中</code>
+  <footer class="foot">
+    <span>优日 · 云同步后台</span><span class="sep">·</span><span>账号与 App 同步页一致</span>
   </footer>
 </main>
 
-<div class="mask" id="mask" hidden><div class="dialog" id="dialog"></div></div>
-<div class="toast" id="toast" hidden></div>
+<div class="mask" id="mask" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 (function () {
@@ -205,12 +475,17 @@
   /* 页面可能挂在 /youri/ 这种前缀下，接口要拼同一段前缀 */
   var BASE = location.pathname.replace(/\/[^/]*$/, '');
   var TOKEN_KEY = 'youri.admin.token';
-  var WHO_KEY = 'youri.admin.who';
 
   var el = function (id) { return document.getElementById(id); };
   var state = { token: sessionStorage.getItem(TOKEN_KEY) || '', who: null, tab: 'mine', versions: [] };
 
   /* ---------------- 基础工具 ---------------- */
+
+  function esc(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
 
   function toast(text, bad) {
     var box = el('toast');
@@ -223,12 +498,34 @@
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
+  function dayKey(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
   function fmtTime(iso) {
     if (!iso) return '还没有备份';
     var t = Date.parse(iso);
     if (!t) return iso;
     var d = new Date(t);
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  /* 今天 / 昨天 / 本月日期 / 完整日期，列表里读着更顺 */
+  function fmtWhen(iso) {
+    if (!iso) return '还没有备份';
+    var t = Date.parse(iso);
+    if (!t) return iso;
+    var d = new Date(t);
+    var now = new Date();
+    var time = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    if (dayKey(d) === dayKey(now)) return '今天 ' + time;
+    var yesterday = new Date(now.getTime() - 86400000);
+    if (dayKey(d) === dayKey(yesterday)) return '昨天 ' + time;
+    if (d.getFullYear() === now.getFullYear()) {
+      return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + time;
+    }
+    return fmtTime(iso);
   }
 
   function fmtBytes(n) {
@@ -307,6 +604,8 @@
   function openDialog(html) {
     el('dialog').innerHTML = html;
     el('mask').hidden = false;
+    var first = el('dialog').querySelector('input, button');
+    if (first) setTimeout(function () { first.focus(); }, 30);
   }
 
   function closeDialog() {
@@ -332,18 +631,19 @@
 
   function setWho(account) {
     state.who = account;
-    var box = el('whoBox');
-    box.hidden = false;
+    el('whoBox').hidden = false;
     el('whoName').textContent = account.user;
     el('whoRole').hidden = !account.admin;
     el('usersTab').hidden = !account.admin;
+    el('factUser').textContent = account.user;
+    el('factRole').textContent = account.admin ? '管理员' : '普通账号';
+    el('factCreated').textContent = account.createdAt ? fmtTime(account.createdAt) : '—';
   }
 
   function signOut(silent) {
     state.token = '';
     state.who = null;
     sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(WHO_KEY);
     el('whoBox').hidden = true;
     el('appView').hidden = true;
     el('loginView').hidden = false;
@@ -358,6 +658,7 @@
     if (!user || !pass) {
       msg.className = 'msg';
       msg.textContent = '账号和密码都要填';
+      (!user ? el('loginUser') : el('loginPass')).focus();
       return;
     }
     msg.className = 'msg';
@@ -394,9 +695,11 @@
     return api('/api/account').then(function (data) {
       setWho(data);
       el('metaRev').textContent = data.revision ? ('第 ' + data.revision + ' 版') : '还没有上传';
+      el('metaRev').className = 'chip' + (data.revision ? '' : ' chip--quiet');
       el('metaTime').textContent = data.revision
-        ? ('最近备份 ' + fmtTime(data.savedAt))
+        ? ('最近备份 ' + fmtWhen(data.savedAt))
         : '云端还没有备份，先在 App 里点一次「立即上传」';
+      el('metaTime').className = 'snap-when' + (data.revision ? '' : ' is-empty');
       el('cntEvents').textContent = (data.counts && data.counts.events) || 0;
       el('cntBirthdays').textContent = (data.counts && data.counts.birthdays) || 0;
       el('cntTodos').textContent = (data.counts && data.counts.todos) || 0;
@@ -410,16 +713,17 @@
     return api('/api/versions').then(function (data) {
       state.versions = data.items || [];
       var host = el('versionList');
+      el('verCount').textContent = state.versions.length ? ('最近 ' + state.versions.length + ' 份') : '';
       if (!state.versions.length) {
-        host.innerHTML = '<p class="empty">还没有历史版本，每次上传会归档一份当天的快照。</p>';
+        host.innerHTML = '<p class="empty">还没有历史版本。每次上传会归档一份当天的快照，最多保留 7 份。</p>';
         return;
       }
       host.innerHTML = state.versions.map(function (item, index) {
-        var when = fmtTime(item.savedAt) || item.file;
+        var when = fmtWhen(item.savedAt) || item.file;
         return '<div class="item">' +
-          '<div class="who-line"><div class="name">' + when + '</div>' +
-          '<div class="sub">' + countsText(item.counts) + '</div></div>' +
-          '<div class="acts"><button class="ghost" type="button" data-download="' + index + '">下载</button></div>' +
+          '<div class="who-line"><div class="name">' + esc(when) + '</div>' +
+          '<div class="sub">' + esc(countsText(item.counts)) + '</div></div>' +
+          '<div class="acts"><button class="btn btn-ghost btn-sm" type="button" data-download="' + index + '">下载</button></div>' +
           '</div>';
       }).join('');
     });
@@ -451,17 +755,22 @@
     return api('/api/users').then(function (data) {
       var items = data.items || [];
       var host = el('userList');
+      el('userCount').textContent = items.length
+        ? (items.length + ' 个账号，新建后把账号和密码发给对方')
+        : '';
       host.innerHTML = items.map(function (item) {
         var role = item.admin ? ' <span class="badge">管理员</span>' : '';
-        var sub = item.revision ? ('第 ' + item.revision + ' 版 · ' + fmtTime(item.savedAt)) : '还没有备份';
+        var sub = item.revision ? ('第 ' + item.revision + ' 版 · ' + fmtWhen(item.savedAt)) : '还没有备份';
         var self = state.who && state.who.user === item.user;
         return '<div class="item">' +
-          '<div class="who-line"><div class="name">' + item.user + role + (self ? ' （当前）' : '') + '</div>' +
-          '<div class="sub">' + sub + '</div></div>' +
+          '<div class="who-line"><div class="name">' + esc(item.user) + role +
+          (self ? '<span class="self-mark">（当前）</span>' : '') + '</div>' +
+          '<div class="sub">' + esc(sub) + '</div></div>' +
           '<div class="acts">' +
-            '<button class="ghost" type="button" data-passwd="' + item.user + '">改密码</button>' +
-            '<button class="ghost" type="button" data-role="' + item.user + '" data-admin="' + (item.admin ? '1' : '0') + '">' + (item.admin ? '取消管理员' : '设为管理员') + '</button>' +
-            (self ? '' : '<button class="ghost danger-text" type="button" data-delete="' + item.user + '">删除</button>') +
+            '<button class="btn btn-ghost btn-sm" type="button" data-passwd="' + esc(item.user) + '">改密码</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-role="' + esc(item.user) +
+              '" data-admin="' + (item.admin ? '1' : '0') + '">' + (item.admin ? '取消管理员' : '设为管理员') + '</button>' +
+            (self ? '' : '<button class="btn btn-danger-line btn-sm" type="button" data-delete="' + esc(item.user) + '">删除</button>') +
           '</div></div>';
       }).join('') || '<p class="empty">还没有账号。</p>';
     });
@@ -469,14 +778,13 @@
 
   function showSecret(title, user, password) {
     openDialog(
-      '<h3>' + title + '</h3>' +
-      '<p class="muted">账号 ' + user + ' 的新密码只显示这一次，复制后发给对方。</p>' +
-      '<div class="secret" id="secretText">' + password + '</div>' +
-      '<div class="acts"><button class="ghost" type="button" id="copyBtn">复制</button>' +
-      '<button class="primary" type="button" data-close="1">记住了</button></div>'
+      '<h3 id="dialogTitle">' + esc(title) + '</h3>' +
+      '<p class="muted">账号 ' + esc(user) + ' 的新密码只显示这一次，复制后发给对方。</p>' +
+      '<div class="secret" id="secretText">' + esc(password) + '</div>' +
+      '<div class="acts"><button class="btn btn-ghost" type="button" id="copyBtn">复制</button>' +
+      '<button class="btn btn-primary" type="button" data-close="1">记住了</button></div>'
     );
-    var copyBtn = el('copyBtn');
-    copyBtn.addEventListener('click', function () {
+    el('copyBtn').addEventListener('click', function () {
       var text = el('secretText').textContent;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () { toast('已复制'); }, function () { toast('复制失败，请手动选中', true); });
@@ -493,16 +801,16 @@
 
   function dialogCreateUser() {
     openDialog(
-      '<h3>新建账号</h3>' +
+      '<h3 id="dialogTitle">新建账号</h3>' +
       '<p class="muted">给另一台设备或家人用。密码留空会自动生成一个。</p>' +
-      '<label>账号<input id="newUserName" type="text" spellcheck="false" placeholder="字母、数字和 _ . @ -"></label>' +
-      '<label>密码<input id="newUserPass" type="password" placeholder="留空自动生成，至少 8 位"></label>' +
-      '<label class="row" style="margin-top:14px;gap:8px;color:var(--ink-2)">' +
-        '<input id="newUserAdmin" type="checkbox" style="width:auto;margin:0">' +
-        '<span>设为管理员（可管理账号）</span></label>' +
-      '<p class="msg" id="dialogMsg"></p>' +
-      '<div class="acts"><button class="ghost" type="button" data-close="1">取消</button>' +
-      '<button class="primary" type="button" id="createBtn">创建</button></div>'
+      '<label for="newUserName">账号</label>' +
+      '<input id="newUserName" type="text" spellcheck="false" placeholder="字母、数字和 _ . @ -">' +
+      '<label for="newUserPass">密码</label>' +
+      '<input id="newUserPass" type="password" placeholder="留空自动生成，至少 8 位">' +
+      '<label class="check"><input id="newUserAdmin" type="checkbox"><span>设为管理员（可管理账号）</span></label>' +
+      '<p class="msg" id="dialogMsg" role="status" aria-live="polite"></p>' +
+      '<div class="acts"><button class="btn btn-ghost" type="button" data-close="1">取消</button>' +
+      '<button class="btn btn-primary" type="button" id="createBtn">创建</button></div>'
     );
     el('createBtn').addEventListener('click', function () {
       var user = el('newUserName').value.trim();
@@ -524,13 +832,14 @@
   function dialogPassword(user) {
     var self = state.who && state.who.user === user;
     openDialog(
-      '<h3>改密码</h3>' +
-      '<p class="muted">' + (self ? '改完后当前登录会失效，需要用新密码重新登录。' : '账号 ' + user + ' 的密码会被重设，对方需要用新密码重连。') + '</p>' +
-      (self ? '<label>当前密码<input id="oldPass" type="password" autocomplete="current-password"></label>' : '') +
-      '<label>新密码<input id="newPass" type="password" placeholder="留空自动生成，至少 8 位"></label>' +
-      '<p class="msg" id="dialogMsg"></p>' +
-      '<div class="acts"><button class="ghost" type="button" data-close="1">取消</button>' +
-      '<button class="primary" type="button" id="passBtn">确定</button></div>'
+      '<h3 id="dialogTitle">改密码</h3>' +
+      '<p class="muted">' + (self ? '改完后当前登录会失效，需要用新密码重新登录。' : '账号 ' + esc(user) + ' 的密码会被重设，对方需要用新密码重连。') + '</p>' +
+      (self ? '<label for="oldPass">当前密码</label><input id="oldPass" type="password" autocomplete="current-password">' : '') +
+      '<label for="newPass">新密码</label>' +
+      '<input id="newPass" type="password" placeholder="留空自动生成，至少 8 位">' +
+      '<p class="msg" id="dialogMsg" role="status" aria-live="polite"></p>' +
+      '<div class="acts"><button class="btn btn-ghost" type="button" data-close="1">取消</button>' +
+      '<button class="btn btn-primary" type="button" id="passBtn">确定</button></div>'
     );
     el('passBtn').addEventListener('click', function () {
       var body = { password: el('newPass').value };
@@ -550,12 +859,13 @@
 
   function dialogDelete(user) {
     openDialog(
-      '<h3>删除账号</h3>' +
-      '<p class="muted">账号和它的云端备份会一起删掉，无法恢复。输入 <b>' + user + '</b> 确认。</p>' +
-      '<label>账号名<input id="confirmName" type="text" spellcheck="false" autocomplete="off"></label>' +
-      '<p class="msg" id="dialogMsg"></p>' +
-      '<div class="acts"><button class="ghost" type="button" data-close="1">取消</button>' +
-      '<button class="primary" type="button" id="delBtn" style="background:#b4463c">删除</button></div>'
+      '<h3 id="dialogTitle">删除账号</h3>' +
+      '<p class="muted">账号和它的云端备份会一起删掉，无法恢复。输入 <b>' + esc(user) + '</b> 确认。</p>' +
+      '<label for="confirmName">账号名</label>' +
+      '<input id="confirmName" type="text" spellcheck="false" autocomplete="off">' +
+      '<p class="msg" id="dialogMsg" role="status" aria-live="polite"></p>' +
+      '<div class="acts"><button class="btn btn-ghost" type="button" data-close="1">取消</button>' +
+      '<button class="btn btn-danger" type="button" id="delBtn">删除</button></div>'
     );
     el('delBtn').addEventListener('click', function () {
       if (el('confirmName').value.trim() !== user) return dialogError('账号名不一致');
@@ -575,29 +885,61 @@
     api('/api/users/' + encodeURIComponent(user) + '/role', { method: 'POST', body: { admin: !isAdmin } })
       .then(function () {
         toast(isAdmin ? (user + ' 已取消管理员') : (user + ' 已成为管理员'));
+        if (state.who && state.who.user === user) loadAccount().catch(function () {});
         loadUsers();
       })
       .catch(function (err) { toast(err.message, true); });
   }
 
+  /* ---------------- 标签页 ---------------- */
+
+  var VIEWS = {
+    mine: { title: '我的备份', lead: '云端快照和历史版本，只有账号本人能看到。' },
+    users: { title: '账号管理', lead: '新建账号、重设密码或调整管理员。改动立即生效。' }
+  };
+
+  function showTab(name) {
+    state.tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (btn) {
+      var on = btn.dataset.tab === name;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    el('minePane').hidden = name !== 'mine';
+    el('usersPane').hidden = name !== 'users';
+    var view = VIEWS[name] || VIEWS.mine;
+    el('viewTitle').textContent = view.title;
+    el('viewLead').textContent = view.lead;
+  }
+
   /* ---------------- 事件 ---------------- */
 
-  el('loginBtn').addEventListener('click', login);
-  el('loginPass').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') login(); });
-  el('loginUser').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') el('loginPass').focus(); });
+  el('loginForm').addEventListener('submit', function (ev) { ev.preventDefault(); login(); });
+  el('loginUser').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); el('loginPass').focus(); }
+  });
   el('logoutBtn').addEventListener('click', function () { signOut(); });
   el('downloadBtn').addEventListener('click', downloadSnapshot);
   el('newUserBtn').addEventListener('click', dialogCreateUser);
+  el('selfPassBtn').addEventListener('click', function () {
+    if (state.who) dialogPassword(state.who.user);
+  });
+  el('refreshBtn').addEventListener('click', function () {
+    var btn = el('refreshBtn');
+    btn.disabled = true;
+    var tasks = [loadAccount()];
+    if (state.tab === 'users') tasks.push(loadUsers());
+    Promise.all(tasks).then(function () {
+      toast('已刷新');
+    }).catch(function (err) {
+      toast(err.message, true);
+    }).then(function () { btn.disabled = false; });
+  });
 
   document.querySelector('.tabs').addEventListener('click', function (ev) {
     var tab = ev.target.closest('[data-tab]');
     if (!tab) return;
-    state.tab = tab.dataset.tab;
-    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (btn) {
-      btn.classList.toggle('on', btn === tab);
-    });
-    el('minePane').hidden = state.tab !== 'mine';
-    el('usersPane').hidden = state.tab !== 'users';
+    showTab(tab.dataset.tab);
     if (state.tab === 'users') {
       loadUsers().catch(function (err) { toast(err.message, true); });
     }
@@ -622,6 +964,8 @@
   });
 
   /* ---------------- 启动 ---------------- */
+
+  el('addrText').textContent = location.origin + BASE + '/';
 
   fetch(BASE + '/api/health').then(function (res) { return res.json(); }).then(function (data) {
     el('healthDot').className = 'dot';
