@@ -3158,7 +3158,7 @@ body.event-dragging {
   letter-spacing: 0.02em;
 }
 
-/* 同步通道切换：自建服务器 / 坚果云 */
+/* 同步通道切换：自建服务器 / WebDAV */
 .seg {
   display: grid;
   grid-template-columns: 1fr 1fr;

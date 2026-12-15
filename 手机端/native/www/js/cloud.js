@@ -1,7 +1,7 @@
-/* 优日 · 同步（自建云服务器 / 坚果云 WebDAV） */
+/* 优日 · 同步（自建云服务器 / WebDAV） */
 
 /* 两条通道共用一套流程：连接测试 → 覆盖式上传（自动备份防抖）→ 从云端恢复 → 历史版本。
-   自建服务器走 /api 接口，用账号密码换令牌；坚果云走 WebDAV，用账号 + 应用密码。 */
+   自建服务器走 /api 接口，用账号密码换令牌；WebDAV 走标准协议，用账号 + 应用密码。 */
 
 const SYNC_KEY = 'youri.sync.v2';
 const LEGACY_SYNC_KEY = 'youri.cloud.v1';
@@ -67,7 +67,7 @@ function normalizeSyncConfig(saved) {
   return cfg;
 }
 
-/* 老版本只有一个坚果云配置，读到这里自动搬进新结构 */
+/* 老版本只有一个 WebDAV 配置，读到这里自动搬进新结构 */
 function loadSyncConfig() {
   try {
     const saved = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
@@ -141,7 +141,13 @@ function syncAccount() {
 
 function syncChannelName() {
   if (isServerMode()) return '云服务器';
-  return cloud.webdav.base ? 'WebDAV' : '坚果云';
+  return 'WebDAV';
+}
+
+/* 通道名接在「已连接」后面：英文名补一个空格，中文名不留空 */
+function connectedLabel() {
+  const name = syncChannelName();
+  return /^[A-Za-z]/.test(name) ? `已连接 ${name}` : `已连接${name}`;
 }
 
 function syncState() {
@@ -262,7 +268,7 @@ async function testServer(ch) {
   }
 }
 
-/* ---------------------------- 坚果云 WebDAV ---------------------------- */
+/* ---------------------------- WebDAV ---------------------------- */
 
 function davErrorText(status) {
   if (status === 401) return '账号或应用密码不正确';
@@ -740,13 +746,13 @@ function renderCloudStatus() {
     title.textContent = '未连接';
     sub.textContent = '点「保存并测试连接」启用这条通道';
   } else if (isConnected()) {
-    title.textContent = `已连接${syncChannelName()}`;
+    title.textContent = connectedLabel();
     const last = cloud.lastSync ? `最近备份 ${formatSyncTime(cloud.lastSync)}` : '还没有备份';
     const rev = isServerMode() && cloud.server.revision ? ` · 云端版本 ${cloud.server.revision}` : '';
     sub.textContent = `${syncAccount()} · ${last}${rev}`;
   } else {
     title.textContent = '未连接';
-    sub.textContent = isServerMode() ? '填写服务器地址、账号与密码' : '填写坚果云账号与应用密码';
+    sub.textContent = isServerMode() ? '填写服务器地址、账号与密码' : '填写服务器地址、账号与应用密码';
   }
   const connected = isConnected() && !switching;
   const connectBtn = $('#syncConnectBtn');
@@ -774,7 +780,7 @@ function renderSyncMode() {
   if (serverFields) serverFields.hidden = draftMode !== 'server';
   if (davFields) davFields.hidden = draftMode !== 'webdav';
   const autoDesc = $('#autoDesc');
-  if (autoDesc) autoDesc.textContent = draftMode === 'server' ? '每次修改后自动上传到云服务器' : '每次修改后自动上传到坚果云';
+  if (autoDesc) autoDesc.textContent = draftMode === 'server' ? '每次修改后自动上传到云服务器' : '每次修改后自动上传到 WebDAV';
   const help = $('#syncHelp');
   if (help) help.hidden = draftMode !== 'webdav';
 }
@@ -828,7 +834,7 @@ function pickSyncMode(mode) {
   loadCloudVersions();
 }
 
-/* 表单 → 草稿：服务器和坚果云两套字段都读，只把当前通道写进草稿 */
+/* 表单 → 草稿：服务器和 WebDAV 两套字段都读，只把当前通道写进草稿 */
 function readSyncDraft() {
   if (!syncDraft) syncDraft = cloneSync(cloud);
   syncDraft.server.base = $('#srvBase').value.trim().replace(/\/+$/, '');
@@ -852,8 +858,8 @@ function validateSyncDraft(draft) {
   }
   const dav = draft.webdav || {};
   if (dav.base && !/^https?:\/\/[^\s/]+/i.test(dav.base)) return '服务器地址要以 http:// 或 https:// 开头';
-  if (!dav.email) return dav.base ? '请填写账号' : '请填写坚果云账号（邮箱）';
-  if (!dav.base && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dav.email)) return '请填写正确的坚果云账号（邮箱）';
+  if (!dav.email) return dav.base ? '请填写账号' : '请填写默认地址的账号（邮箱）';
+  if (!dav.base && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dav.email)) return '请填写正确的账号（邮箱）';
   if (!dav.password) return '请填写应用密码';
   return '';
 }

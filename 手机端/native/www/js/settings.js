@@ -55,9 +55,9 @@ function renderSettings() {
   if (syncHint) {
     if (isConnected()) {
       const last = cloud.lastSync ? ` · 最近备份 ${formatSyncTime(cloud.lastSync)}` : ' · 还没有备份';
-      syncHint.textContent = `已连接 ${syncChannelName()} · ${syncAccount()}${last}`;
+      syncHint.textContent = `${connectedLabel()} · ${syncAccount()}${last}`;
     } else {
-      syncHint.textContent = '未连接（可用自建服务器或坚果云）';
+      syncHint.textContent = '未连接（可用自建服务器或 WebDAV）';
     }
   }
 }
