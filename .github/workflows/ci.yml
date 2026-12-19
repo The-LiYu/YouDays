@@ -38,6 +38,13 @@ jobs:
         working-directory: 手机端/native
         run: npm ci --no-audit --no-fund
 
+      - name: Syntax check
+        run: |
+          for f in 手机端/native/www/*.js 手机端/native/www/js/*.js 开发/*.mjs; do
+            node --check "$f"
+          done
+          python3 -m py_compile 服务端/youri_sync.py
+
       - name: Core logic tests
         run: node 开发/test-core.mjs
 
