@@ -6,6 +6,15 @@ on:
       - main
     tags:
       - "v*"
+  release:
+    types:
+      - published
+      - edited
+  workflow_run:
+    workflows:
+      - "Build APK on tag"
+    types:
+      - completed
   workflow_dispatch:
 
 permissions:
@@ -17,16 +26,18 @@ concurrency:
 
 jobs:
   mirror:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
+          fetch-tags: true
 
-      - name: Push to Gitee
+      - name: Push code and tags to Gitee
         env:
           GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
@@ -35,8 +46,14 @@ jobs:
             echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像同步"
             exit 0
           fi
-          USER_NAME="${GITEE_USERNAME:-The_LiYu}"
+          USER_NAME="${GITEE_USERNAME:-The_Liyu}"
           git remote add gitee "https://${USER_NAME}:${GITEE_TOKEN}@gitee.com/The_Liyu/you-days.git"
           git push gitee HEAD:refs/heads/main --force
           git push gitee HEAD:refs/heads/master --force
           git push gitee --tags --force
+
+      - name: Sync Releases to Gitee
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: bash .github/scripts/sync-gitee-releases.sh
