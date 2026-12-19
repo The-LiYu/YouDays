@@ -1,5 +1,9 @@
 # 优日
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/The-LiYu/YouDays)](https://github.com/The-LiYu/YouDays/releases/latest)
+[![Build APK](https://github.com/The-LiYu/YouDays/actions/workflows/release-apk.yml/badge.svg)](https://github.com/The-LiYu/YouDays/actions/workflows/release-apk.yml)
+
 <img src="预览/icon-512.png" width="76" align="right" alt="优日图标">
 
 一个安静、简洁的纪念日与倒数日手机应用（Android）。
@@ -10,6 +14,10 @@
 到日子时还能用系统通知提醒你。
 
 当前版本：**1.6.7**
+
+## 下载安装
+
+到 [Releases](https://github.com/The-LiYu/YouDays/releases/latest) 下载最新版本的 `YouDays-<版本>.apk`，传到 Android 手机（Android 7.0 及以上）安装即可。
 
 ## 功能
 
@@ -347,9 +355,20 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 脚本会执行 `cap sync`、`gradlew assembleDebug`，并把生成的 APK 复制为 `手机端/优日-<版本>.apk`。
 
+推送 `v*` tag（例如 `git tag v1.6.7 && git push github v1.6.7`）后，GitHub Actions 会自动构建 APK 并发布到 Releases，产物名为 `YouDays-<版本>.apk`。也可以在 Actions 页面手动触发 `Build APK on tag`。
+
 ## 说明
 
 - 应用 ID：`com.youri.anniversary`，版本 1.6.7，最低支持 Android 7.0（API 24）。
 - 提醒使用 Android 本地通知（通知权限、精确闹钟、开机恢复），全部在本机触发，不联网、不上传提醒内容；可以随时在系统设置里关闭。
 - 数据只在本机 WebView 的 localStorage 中；卸载应用会一并清除。
 - 网页部分可直接在浏览器打开 `手机端/native/www/index.html` 预览；加 `?demo=1` 可载入演示数据（不写入本地）。
+
+## 贡献与安全
+
+- 参与开发或提交 PR 请先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 报告安全问题请按 [SECURITY.md](SECURITY.md) 私下联系，不要在公开 Issue 贴出凭据。
+
+## 开源许可
+
+本项目基于 [MIT License](LICENSE) 开源，版权所有 (c) 2026 The-LiYu。
