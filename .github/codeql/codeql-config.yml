@@ -1,0 +1,5 @@
+name: CodeQL config
+
+paths-ignore:
+  - 开发/**
+  - 预览/**
