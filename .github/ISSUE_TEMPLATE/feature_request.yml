@@ -1,0 +1,33 @@
+name: 功能建议
+description: 提出新功能或体验改进
+title: "[Feature] "
+labels: []
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决的问题
+      description: 先说明当前遇到的不便，而不是直接给方案
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的做法
+      description: 描述你希望应用怎样表现
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+      description: 有没有其他可行做法或现有折中方式
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 截图、参考应用或其他上下文
+    validations:
+      required: false
