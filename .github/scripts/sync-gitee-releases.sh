@@ -33,31 +33,34 @@ for ((i = 0; i < COUNT; i++)); do
   CODE="$(curl -sS -o "$TMP/rel.json" -w '%{http_code}' -G \
     --data-urlencode "access_token=${GITEE_TOKEN}" \
     "${API}/releases/tags/${TAG}" || true)"
+  REL_ID=""
   if [ "$CODE" = "200" ]; then
-    REL_ID="$(jq -r '.id // empty' "$TMP/rel.json")"
+    REL_ID="$(jq -r '.id // empty' "$TMP/rel.json" 2>/dev/null || true)"
+  fi
+  if [ -n "$REL_ID" ]; then
     CODE="$(curl -sS -o "$TMP/resp.json" -w '%{http_code}' -X PATCH "${API}/releases/${REL_ID}" \
       --form-string "access_token=${GITEE_TOKEN}" \
       --form-string "tag_name=${TAG}" \
       --form-string "name=${NAME}" \
       --form-string "body=${BODY}" \
-      --form-string "prerelease=${PRE}")"
+      --form-string "prerelease=${PRE}" || true)"
     if [ "$CODE" != "200" ]; then
       echo "更新 Gitee Release 失败（HTTP ${CODE}）：$(cat "$TMP/resp.json")"
       exit 1
     fi
-  elif [ "$CODE" = "404" ]; then
+  elif [ "$CODE" = "404" ] || [ "$CODE" = "200" ]; then
     CODE="$(curl -sS -o "$TMP/rel.json" -w '%{http_code}' -X POST "${API}/releases" \
       --form-string "access_token=${GITEE_TOKEN}" \
       --form-string "tag_name=${TAG}" \
       --form-string "name=${NAME}" \
       --form-string "body=${BODY}" \
       --form-string "prerelease=${PRE}" \
-      --form-string "target_commitish=${SHA}")"
+      --form-string "target_commitish=${SHA}" || true)"
     if [ "$CODE" != "201" ] && [ "$CODE" != "200" ]; then
       echo "创建 Gitee Release 失败（HTTP ${CODE}）：$(cat "$TMP/rel.json")"
       exit 1
     fi
-    REL_ID="$(jq -r '.id // empty' "$TMP/rel.json")"
+    REL_ID="$(jq -r '.id // empty' "$TMP/rel.json" 2>/dev/null || true)"
   else
     echo "查询 Gitee Release 失败（HTTP ${CODE}）：$(cat "$TMP/rel.json")"
     exit 1
