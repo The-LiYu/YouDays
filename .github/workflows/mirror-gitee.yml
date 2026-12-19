@@ -28,7 +28,7 @@ jobs:
   mirror:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,10 +50,19 @@ jobs:
           USER_NAME="${GITEE_USERNAME:-The_Liyu}"
           echo "Gitee API: $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: token ${GITEE_TOKEN}" https://gitee.com/api/v5/user)"
           git remote add gitee "https://${USER_NAME}:${GITEE_TOKEN}@gitee.com/The_Liyu/you-days.git"
-          timeout 60 git push --dry-run gitee HEAD:refs/heads/main --force || { echo "dry-run 失败"; exit 1; }
-          git push --progress gitee HEAD:refs/heads/main --force
-          git push --progress gitee HEAD:refs/heads/master --force
-          git push --progress gitee --tags --force
+          push_with_retry() {
+            for attempt in 1 2 3; do
+              if git push --progress gitee "$@"; then
+                return 0
+              fi
+              echo "第 ${attempt} 次推送失败"
+              if [ "$attempt" -lt 3 ]; then sleep 15; fi
+            done
+            return 1
+          }
+          push_with_retry HEAD:refs/heads/main --force
+          push_with_retry HEAD:refs/heads/master --force
+          push_with_retry --tags --force
 
       - name: Sync Releases to Gitee
         env:
