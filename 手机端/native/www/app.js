@@ -337,6 +337,16 @@ document.addEventListener('click', (event) => {
     case 'todo-clear-due':
       clearTodoDue();
       break;
+    case 'todo-due-toggle':
+      toggleTodoDuePicker();
+      break;
+    case 'todo-cal-prev':
+    case 'todo-cal-next':
+      shiftTodoCalMonth(act === 'todo-cal-prev' ? -1 : 1);
+      break;
+    case 'todo-pick-date':
+      if (el.dataset.date) setTodoDue(el.dataset.date);
+      break;
     case 'todo-delete-sheet':
       deleteTodoSheetItem();
       break;
@@ -1101,6 +1111,7 @@ if ($('#todoDue')) {
 /* ---------------------------- 启动 ---------------------------- */
 
 bindCalendarSwipe();
+bindTodoCalendarSwipe();
 renderAll();
 initNotify();
 /* 原生接口是在 WebView 加载过程中注入的，启动末尾再同步一次主题，

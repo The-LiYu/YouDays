@@ -283,9 +283,49 @@
           <span class="set-main"><b>置顶</b><small>置顶后排在未完成列表最上面</small></span>
           <span class="switch" data-on="false"></span>
         </button>
-        <div class="set-row static">
-          <span class="set-main"><b>截止日期</b><small>只用于提醒；不填也能正常使用</small></span>
-          <input class="todo-date" id="todoDue" type="date" aria-label="截止日期">
+        <div class="todo-due" id="todoDueCard" data-open="false">
+          <button class="set-row todo-due-trigger" id="todoDueTrigger" type="button" data-act="todo-due-toggle" aria-expanded="false" aria-controls="todoCalWrap">
+            <span class="set-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.6" width="16" height="14.4" rx="2.2"/><path d="M4 10h16M8.2 3.8v3.2M15.8 3.8v3.2"/></svg>
+            </span>
+            <span class="set-main">
+              <b>截止日期</b>
+              <small id="todoDueHint">只用于提醒；不填也能正常使用</small>
+            </span>
+            <span class="todo-due-value" id="todoDueValue">选择日期</span>
+            <span class="todo-due-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 9.5 5.5 5 5.5-5"/></svg>
+            </span>
+          </button>
+          <input id="todoDue" type="hidden" aria-label="截止日期">
+          <div class="todo-due-panel" id="todoCalWrap" data-open="false">
+            <div class="todo-due-panel-inner">
+              <div class="todo-due-body">
+                <div class="todo-quick" id="todoQuick" role="group" aria-label="快捷选择"></div>
+                <div class="cal todo-cal">
+                  <div class="cal-head">
+                    <button class="cal-nav" type="button" data-act="todo-cal-prev" aria-label="上个月">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 5.5-7 6.5 7 6.5"/></svg>
+                    </button>
+                    <span class="todo-cal-title" id="todoCalTitle"></span>
+                    <button class="cal-nav" type="button" data-act="todo-cal-next" aria-label="下个月">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5.5 7 6.5-7 6.5"/></svg>
+                    </button>
+                  </div>
+                  <div class="cal-week" aria-hidden="true">
+                    <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                  </div>
+                  <div class="cal-grid-wrap" id="todoCalGridWrap">
+                    <div class="cal-grid" id="todoCalGrid"></div>
+                  </div>
+                  <div class="cal-foot">
+                    <button class="link" type="button" id="todoCalToday" data-act="todo-pick-date">回到今天</button>
+                    <span class="cal-events-hint">点日期即设为截止日</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
         <button class="set-row" id="todoRemindRow" data-act="todo-toggle-remind" role="switch" aria-checked="false">
           <span class="set-main"><b>当天提醒</b><small id="todoRemindHint">按默认提醒时间发送</small></span>

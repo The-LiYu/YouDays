@@ -776,6 +776,192 @@ function renderBirth() {
 
 const TODO_ARCHIVE_MS = 7 * 24 * 60 * 60 * 1000;
 let todoSheetId = null;
+let todoDueOpen = false;
+let todoCalView = { y: 0, m: 0 };
+
+/* ---------------------------- 截止日翻月动画 ---------------------------- */
+/* 与编辑器的月历翻页一致：两层不透明月历并排滑动，旧月滑出、新月滑入 */
+const TODO_CAL_SLIDE_MS = 280;
+let todoCalTimer = 0;
+let todoCalAnimating = false;
+
+function clearTodoCalLayers() {
+  const grid = $('#todoCalGrid');
+  if (grid) {
+    grid.classList.remove('cal-anim', 'dragging');
+    grid.style.transform = '';
+  }
+  $$('#todoCalGridWrap .cal-ghost').forEach((layer) => layer.remove());
+  clearTimeout(todoCalTimer);
+  todoCalAnimating = false;
+}
+
+function makeTodoCalLayer(html) {
+  const layer = document.createElement('div');
+  layer.className = 'cal-grid cal-ghost';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.innerHTML = html;
+  $('#todoCalGridWrap').appendChild(layer);
+  return layer;
+}
+
+function todoNeighborMonth(step) {
+  let m = todoCalView.m + step;
+  let y = todoCalView.y;
+  if (m < 1) {
+    m = 12;
+    y -= 1;
+  } else if (m > 12) {
+    m = 1;
+    y += 1;
+  }
+  if (y < 1900 || y > 2100) return null;
+  return { y, m };
+}
+
+function slideTodoMonth(sign, startDx = 0) {
+  if (todoCalAnimating) return;
+  const grid = $('#todoCalGrid');
+  const nb = todoNeighborMonth(sign);
+  if (!grid || !nb) return;
+  const width = grid.offsetWidth || $('#todoCalGridWrap').clientWidth;
+  if (!width) return;
+  const todo = state.todos.find((t) => t.id === todoSheetId);
+  const due = todo ? todo.due || '' : '';
+  const dx = Math.max(-width, Math.min(width, startDx));
+  clearTodoCalLayers();
+  const layer = makeTodoCalLayer(todoCalCellsHTML(nb.y, nb.m, due));
+  grid.style.transform = `translateX(${dx}px)`;
+  layer.style.transform = `translateX(${sign * width + dx}px)`;
+  void grid.offsetWidth;
+  todoCalAnimating = true;
+  grid.classList.add('cal-anim');
+  layer.classList.add('cal-anim');
+  requestAnimationFrame(() => {
+    grid.style.transform = `translateX(${-sign * width}px)`;
+    layer.style.transform = 'translateX(0)';
+  });
+  todoCalTimer = setTimeout(() => {
+    if (!todoSheetId) {
+      clearTodoCalLayers();
+      return;
+    }
+    todoCalView = { y: nb.y, m: nb.m };
+    renderTodoDue();
+  }, TODO_CAL_SLIDE_MS + 30);
+}
+
+/* 位移不够时弹回原月份 */
+function snapBackTodoMonth(sign) {
+  const grid = $('#todoCalGrid');
+  const layer = $('#todoCalGridWrap .cal-ghost');
+  if (!grid) return;
+  const width = grid.offsetWidth || 0;
+  grid.classList.remove('dragging');
+  if (layer) layer.classList.remove('dragging');
+  grid.classList.add('cal-anim');
+  if (layer) layer.classList.add('cal-anim');
+  grid.style.transform = 'translateX(0)';
+  if (layer) layer.style.transform = `translateX(${sign * width}px)`;
+  todoCalAnimating = true;
+  todoCalTimer = setTimeout(() => {
+    clearTodoCalLayers();
+  }, TODO_CAL_SLIDE_MS + 30);
+}
+
+let todoCalDrag = null;
+let todoCalSwipeGuard = 0;
+
+function bindTodoCalendarSwipe() {
+  const wrap = $('#todoCalGridWrap');
+  const grid = $('#todoCalGrid');
+  if (!wrap || !grid) return;
+  wrap.addEventListener(
+    'click',
+    (event) => {
+      // 拖动结束后浏览器仍可能补发 click，吞掉它，避免误选日期
+      if (!todoCalSwipeGuard || Date.now() - todoCalSwipeGuard > 500) return;
+      todoCalSwipeGuard = 0;
+      event.stopPropagation();
+      event.preventDefault();
+    },
+    true
+  );
+  wrap.addEventListener('pointerdown', (event) => {
+    todoCalSwipeGuard = 0;
+    if (!todoDueOpen || !todoSheetId || todoCalAnimating) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    todoCalDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, width: 0, sign: 0, layer: null, active: false, locked: false };
+  });
+  wrap.addEventListener('pointermove', (event) => {
+    if (!todoCalDrag || event.pointerId !== todoCalDrag.id) return;
+    const dx = event.clientX - todoCalDrag.x;
+    const dy = event.clientY - todoCalDrag.y;
+    if (!todoCalDrag.active) {
+      if (todoCalDrag.locked || (Math.abs(dx) < 8 && Math.abs(dy) < 8)) return;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        todoCalDrag.locked = true;
+        return;
+      }
+      const sign = dx < 0 ? 1 : -1;
+      const nb = todoNeighborMonth(sign);
+      const width = grid.offsetWidth;
+      if (!nb || !width) {
+        todoCalDrag.locked = true;
+        return;
+      }
+      const todo = state.todos.find((t) => t.id === todoSheetId);
+      const due = todo ? todo.due || '' : '';
+      todoCalDrag.active = true;
+      todoCalDrag.sign = sign;
+      todoCalDrag.width = width;
+      todoCalDrag.layer = makeTodoCalLayer(todoCalCellsHTML(nb.y, nb.m, due));
+      todoCalDrag.layer.style.transform = `translateX(${sign * width}px)`;
+      grid.classList.add('dragging');
+      todoCalDrag.layer.classList.add('dragging');
+      try {
+        wrap.setPointerCapture(event.pointerId);
+      } catch (err) {
+        /* 指针已失效时忽略 */
+      }
+    }
+    const width = todoCalDrag.width;
+    const moved = todoCalDrag.sign > 0 ? Math.max(-width, Math.min(0, dx)) : Math.min(width, Math.max(0, dx));
+    todoCalDrag.dx = moved;
+    grid.style.transform = `translateX(${moved}px)`;
+    if (todoCalDrag.layer) todoCalDrag.layer.style.transform = `translateX(${todoCalDrag.sign * width + moved}px)`;
+  });
+  const finish = (event) => {
+    if (!todoCalDrag) return;
+    if (event.pointerId !== todoCalDrag.id) return;
+    const { dx, sign, active } = todoCalDrag;
+    todoCalDrag = null;
+    if (!active) return;
+    todoCalSwipeGuard = Date.now();
+    grid.classList.remove('dragging');
+    if (Math.abs(dx) >= 48) {
+      slideTodoMonth(sign, dx);
+    } else {
+      snapBackTodoMonth(sign);
+    }
+  };
+  wrap.addEventListener('pointerup', finish);
+  wrap.addEventListener('pointercancel', () => {
+    if (!todoCalDrag) return;
+    const { sign, active } = todoCalDrag;
+    todoCalDrag = null;
+    if (active) snapBackTodoMonth(sign);
+  });
+  wrap.addEventListener('lostpointercapture', (event) => {
+    // 触摸按下时浏览器会把指针隐式捕获到某个日期按钮上，我们改为捕获到 wrap 时
+    // 该按钮会先抛 lostpointercapture 并冒泡到这里，那不是拖动结束。
+    if (event.target !== wrap) return;
+    if (!todoCalDrag) return;
+    const { sign, active } = todoCalDrag;
+    todoCalDrag = null;
+    if (active) snapBackTodoMonth(sign);
+  });
+}
 
 function todoStats() {
   const done = state.todos.filter((t) => t.done).length;
@@ -881,15 +1067,92 @@ function openTodoSheet(id) {
   const todo = state.todos.find((t) => t.id === id);
   if (!todo) return;
   todoSheetId = id;
+  todoDueOpen = false;
+  clearTodoCalLayers();
+  const { y, m } = parseYmd(todo.due || todayStr());
+  todoCalView = { y, m };
   renderTodoSheet();
   openLayer($('#todoSheetLayer'));
+}
+
+function todoCalCellsHTML(viewY, viewM, selected) {
+  const firstWeekday = new Date(Date.UTC(viewY, viewM - 1, 1)).getUTCDay();
+  const lead = (firstWeekday + 6) % 7;
+  const today = todayStr();
+  const cells = [];
+  for (let i = 0; i < 42; i += 1) {
+    const dt = new Date(Date.UTC(viewY, viewM - 1, 1 - lead + i));
+    const ds = ymd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+    const out = dt.getUTCMonth() !== viewM - 1;
+    const classes = ['cal-cell'];
+    if (out) classes.push('out');
+    if (ds === today) classes.push('today');
+    if (ds === selected) classes.push('sel');
+    cells.push(`<button class="${classes.join(' ')}" type="button" data-act="todo-pick-date" data-date="${ds}" aria-label="${fullDateWeek(ds)}${ds === selected ? '，已选' : ''}">
+      <span class="cal-day">${dt.getUTCDate()}</span>
+    </button>`);
+  }
+  return cells.join('');
+}
+
+function renderTodoDue() {
+  const todo = state.todos.find((t) => t.id === todoSheetId);
+  if (!todo) return;
+  const due = todo.due || '';
+  const diff = due ? diffFromToday(due) : 0;
+  $('#todoDue').value = due;
+  $('#todoDueCard').dataset.open = String(todoDueOpen);
+  $('#todoDueTrigger').setAttribute('aria-expanded', String(todoDueOpen));
+  $('#todoCalWrap').dataset.open = String(todoDueOpen);
+  $('#todoCalWrap').inert = !todoDueOpen;
+  const value = $('#todoDueValue');
+  value.textContent = due ? `${shortDate(due)} · 周${WEEK_CN[weekdayOf(due)]}` : '选择日期';
+  value.classList.toggle('is-set', !!due);
+  const hint = $('#todoDueHint');
+  if (!due) hint.textContent = '只用于提醒；不填也能正常使用';
+  else if (diff === 0) hint.textContent = '今天截止 · 点此修改';
+  else if (diff === 1) hint.textContent = '明天截止 · 点此修改';
+  else if (diff < 0) hint.textContent = `已过期 ${-diff} 天 · 点此修改`;
+  else hint.textContent = `还有 ${diff} 天 · 点此修改`;
+  const today = todayStr();
+  const quick = [
+    { label: '今天', offset: 0 },
+    { label: '明天', offset: 1 },
+    { label: '一周后', offset: 7 }
+  ];
+  $('#todoQuick').innerHTML = quick
+    .map(({ label, offset }) => {
+      const date = dayToYmd(dayIndex(today) + offset);
+      const on = date === due;
+      return `<button class="chip${on ? ' on' : ''}" type="button" data-act="todo-pick-date" data-date="${date}" aria-pressed="${on}">${label}</button>`;
+    })
+    .join('');
+  clearTodoCalLayers();
+  $('#todoCalTitle').textContent = `${todoCalView.y}年${todoCalView.m}月`;
+  $('#todoCalGrid').innerHTML = todoCalCellsHTML(todoCalView.y, todoCalView.m, due);
+  $('#todoCalToday').dataset.date = today;
+}
+
+function toggleTodoDuePicker() {
+  const todo = state.todos.find((t) => t.id === todoSheetId);
+  if (!todo) return;
+  todoDueOpen = !todoDueOpen;
+  if (todoDueOpen) {
+    const { y, m } = parseYmd(todo.due || todayStr());
+    todoCalView = { y, m };
+  }
+  renderTodoDue();
+}
+
+function shiftTodoCalMonth(step) {
+  slideTodoMonth(step);
 }
 
 function renderTodoSheet() {
   const todo = state.todos.find((t) => t.id === todoSheetId);
   if (!todo) return;
   $('#todoSheetText').textContent = todo.text;
-  $('#todoDue').value = todo.due || '';
+  renderTodoDue();
   $('#todoPinRow').setAttribute('aria-checked', String(todo.pinned && !todo.done));
   $('#todoPinRow').querySelector('.switch').dataset.on = String(todo.pinned && !todo.done);
   $('#todoRemindRow').setAttribute('aria-checked', String(todo.remind));
@@ -901,7 +1164,10 @@ function renderTodoSheet() {
 
 function closeTodoSheet() {
   closeLayer($('#todoSheetLayer'));
+  todoCalDrag = null;
+  clearTodoCalLayers();
   todoSheetId = null;
+  todoDueOpen = false;
 }
 
 function setTodoDue(value) {
@@ -909,6 +1175,10 @@ function setTodoDue(value) {
   if (!todo) return;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
   todo.due = date;
+  if (date) {
+    const { y, m } = parseYmd(date);
+    todoCalView = { y, m };
+  }
   if (!date) todo.remind = false;
   persist();
   renderTodo();
