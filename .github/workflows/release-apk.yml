@@ -55,7 +55,13 @@ jobs:
         working-directory: 手机端/native/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          cat > "$RUNNER_TEMP/maven-mirror.init.gradle" <<'EOF'
+          gradle.beforeProject { p ->
+            p.buildscript.repositories.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+            p.repositories.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+          }
+          EOF
+          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" assembleDebug
 
       - name: Prepare APK
         id: apk
