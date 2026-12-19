@@ -1031,7 +1031,7 @@ body.event-dragging {
 }
 
 /* ---------------- 首页日子行左滑 ---------------- */
-/* 行本身平移，右侧的「编辑 / 删除」一直垫在下面；只在滑动或已打开时可见 */
+/* 左边界固定，右边界向左压缩，露出右侧垫着的「编辑 / 删除」；只在滑动或已打开时可见 */
 .event-swipe {
   position: relative;
   overflow: hidden;
@@ -1040,9 +1040,9 @@ body.event-dragging {
 .event-swipe > .event {
   position: relative;
   z-index: 1;
+  width: calc(100% + var(--swipe-x, 0px));
   background: var(--surface);
-  transform: translateX(var(--swipe-x, 0px));
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   touch-action: pan-y;
 }
 
@@ -1051,7 +1051,7 @@ body.event-dragging {
 }
 
 .event-swipe.open {
-  --swipe-x: -128px;
+  --swipe-x: -112px;
 }
 
 .event-actions {
@@ -1081,7 +1081,7 @@ body.event-dragging {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 64px;
+  width: 50px;
   font-size: 10.5px;
   letter-spacing: 0.02em;
   color: var(--ink-2);

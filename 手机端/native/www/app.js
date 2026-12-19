@@ -208,7 +208,7 @@ document.addEventListener('pointerup', endEventPress);
 document.addEventListener('pointercancel', endEventPress);
 
 /* 首页日子行：向左滑动露出「编辑 / 删除」。竖向移动仍然滚页面，排序模式不参与 */
-const SWIPE_ACTIONS_WIDTH = 128;
+const SWIPE_REVEAL_WIDTH = 112;
 let swipeRow = null;
 let swipeTapGuard = 0;
 
@@ -240,7 +240,7 @@ document.addEventListener('pointerdown', (event) => {
     row,
     startX: event.clientX,
     startY: event.clientY,
-    base: wrap.classList.contains('open') ? -SWIPE_ACTIONS_WIDTH : 0,
+    base: wrap.classList.contains('open') ? -SWIPE_REVEAL_WIDTH : 0,
     axis: '',
     dx: 0
   };
@@ -261,7 +261,7 @@ document.addEventListener('pointermove', (event) => {
     swipeRow.wrap.classList.add('dragging');
   }
   /* 右滑最多回到原位；左滑允许 16px 的过冲，松手再吸附 */
-  const offset = Math.min(0, Math.max(-SWIPE_ACTIONS_WIDTH - 16, swipeRow.base + dx));
+  const offset = Math.min(0, Math.max(-SWIPE_REVEAL_WIDTH - 16, swipeRow.base + dx));
   swipeRow.dx = offset;
   swipeRow.wrap.style.setProperty('--swipe-x', `${offset}px`);
 });
@@ -273,7 +273,7 @@ function endEventSwipe() {
   if (swipe.axis !== 'x') return; /* 只是点按，交给 click */
   swipe.wrap.classList.remove('dragging');
   swipe.wrap.style.removeProperty('--swipe-x');
-  swipe.wrap.classList.toggle('open', swipe.dx <= -SWIPE_ACTIONS_WIDTH / 2);
+  swipe.wrap.classList.toggle('open', swipe.dx <= -SWIPE_REVEAL_WIDTH / 2);
   /* 滑动后浏览器还会补一次 click，别让它顺带打开详情 */
   swipeTapGuard = Date.now();
 }
