@@ -9,28 +9,37 @@ on:
       tag:
         description: "Tag to build (for example v1.6.7)"
         required: true
+      ref:
+        description: "Optional git ref to build (defaults to the tag)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || inputs.tag || github.ref }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: 手机端/native/package-lock.json
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -51,17 +60,32 @@ jobs:
         working-directory: 手机端/native
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.YOUDI_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Missing repository secret YOUDI_KEYSTORE_BASE64" >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/youri-release.keystore"
+
+      - name: Build release APK
         working-directory: 手机端/native/android
+        env:
+          YOUDI_KEYSTORE_FILE: ${{ runner.temp }}/youri-release.keystore
+          YOUDI_KEYSTORE_PASSWORD: ${{ secrets.YOUDI_KEYSTORE_PASSWORD }}
+          YOUDI_KEY_ALIAS: ${{ secrets.YOUDI_KEY_ALIAS }}
+          YOUDI_KEY_PASSWORD: ${{ secrets.YOUDI_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          cat > "$RUNNER_TEMP/maven-mirror.init.gradle" <<'EOF'
+          cat > "$RUNNER_TEMP/maven-mirror.init.gradle" <<'GRADLE'
           gradle.beforeProject { p ->
             p.buildscript.repositories.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
             p.repositories.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
           }
-          EOF
-          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" assembleDebug
+          GRADLE
+          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" assembleRelease
 
       - name: Prepare APK
         id: apk
@@ -75,11 +99,20 @@ jobs:
             exit 1
           fi
           mkdir -p ../../dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk "../../dist/YouDays-${VERSION}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "../../dist/YouDays-${VERSION}.apk"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Verify APK signature
+        working-directory: 手机端/native
+        env:
+          VERSION: ${{ steps.apk.outputs.version }}
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -n 1)
+          "$APKSIGNER" verify --verbose "../../dist/YouDays-${VERSION}.apk"
+
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: apk-${{ steps.apk.outputs.version }}
           path: dist/YouDays-${{ steps.apk.outputs.version }}.apk

@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+def youriKeystoreFile = System.getenv("YOUDI_KEYSTORE_FILE")
+def youriKeystorePassword = System.getenv("YOUDI_KEYSTORE_PASSWORD")
+def youriKeyAlias = System.getenv("YOUDI_KEY_ALIAS")
+def youriKeyPassword = System.getenv("YOUDI_KEY_PASSWORD")
+
 android {
     namespace = "com.youri.anniversary"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,10 +21,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (youriKeystoreFile) {
+                storeFile file(youriKeystoreFile)
+                storePassword youriKeystorePassword
+                keyAlias youriKeyAlias
+                keyPassword youriKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (youriKeystoreFile) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

@@ -33,4 +33,9 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 - 提交信息遵循 Conventional Commits：`<type>(<scope>): <subject>`。
 - 发版前同步更新版本号、README、使用说明与 APK 文件名。
-- 版本通过 git tag 标识（`v<version>`）；推送 tag 后 GitHub Actions 会自动构建 APK 并发布到 Releases。
+- 版本通过 git tag 标识（`v<version>`）；推送 tag 后 GitHub Actions 会自动构建签名版 APK 并发布到 Releases。
+- 发布签名使用仓库 Secrets：`YOUDI_KEYSTORE_BASE64`、`YOUDI_KEYSTORE_PASSWORD`、`YOUDI_KEY_ALIAS`、`YOUDI_KEY_PASSWORD`；keystore 文件不要提交到仓库。
+
+## 持续集成
+
+推送到 `main` 和提交 PR 时，GitHub Actions 会运行 `开发/test-core.mjs` 以及三个同步回归脚本（WebDAV、自建服务器、网页后台）；CodeQL 会检查 JavaScript 与 Python，Dependabot 每周检查 npm / Gradle / Actions 依赖。

@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EDGE_PATH: /usr/bin/google-chrome
+      PYTHON: python3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: 手机端/native/package-lock.json
+
+      - name: Install dependencies
+        working-directory: 手机端/native
+        run: npm ci --no-audit --no-fund
+
+      - name: Core logic tests
+        run: node 开发/test-core.mjs
+
+      - name: WebDAV sync regression
+        run: node 开发/sync-test.mjs
+
+      - name: Server sync regression
+        run: node 开发/sync-server-test.mjs
+
+      - name: Server admin regression
+        run: node 开发/sync-admin-test.mjs

@@ -16,6 +16,7 @@ build-*.log
 # 本地构建工具链与临时目录
 /Env/
 /temp/
+/Temp/
 /_C盘Temp_*/
 # 预览脚本的无头 Edge 用户数据目录（本地缓存，不入库）
 /开发/.edge-profile/
