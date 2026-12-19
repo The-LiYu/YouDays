@@ -1,0 +1,42 @@
+name: Mirror to Gitee
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitee
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Push to Gitee
+        env:
+          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像同步"
+            exit 0
+          fi
+          USER_NAME="${GITEE_USERNAME:-The_LiYu}"
+          git remote add gitee "https://${USER_NAME}:${GITEE_TOKEN}@gitee.com/The_Liyu/you-days.git"
+          git push gitee HEAD:refs/heads/main --force
+          git push gitee HEAD:refs/heads/master --force
+          git push gitee --tags --force
