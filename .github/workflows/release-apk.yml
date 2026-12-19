@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (for example v1.6.7)"
+        required: true
 
 permissions:
   contents: write
@@ -14,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -54,10 +61,12 @@ jobs:
       - name: Prepare APK
         id: apk
         working-directory: 手机端/native
+        env:
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}" >&2
+          if [ "v${VERSION}" != "${TAG_NAME}" ]; then
+            echo "Tag ${TAG_NAME} does not match package.json version ${VERSION}" >&2
             exit 1
           fi
           mkdir -p ../../dist
@@ -73,7 +82,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
           VERSION: ${{ steps.apk.outputs.version }}
         run: |
           ASSET="dist/优日-${VERSION}.apk"
