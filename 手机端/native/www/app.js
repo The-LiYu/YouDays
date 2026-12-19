@@ -384,6 +384,10 @@ document.addEventListener('click', (event) => {
       closeSettingsSheet();
       openSyncSheet();
       break;
+    case 'toggle-auto-update':
+      setAutoCheckUpdate(!(ui.autoCheckUpdate !== false));
+      renderSettings();
+      break;
     case 'check-update':
       checkForUpdate({ manual: true });
       break;

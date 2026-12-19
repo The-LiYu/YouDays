@@ -264,7 +264,7 @@ function loadNotifyConfig() {
 
 let notify = loadNotifyConfig();
 
-/* 外观偏好：主题与字号。
+/* 外观与更新偏好：主题、字号、自动检查更新。
    theme：auto（跟随系统）/ light / dark；font：normal / large。
    单独存一个键，不进快照——换机时跟随新机器的习惯更自然。 */
 const UI_KEY = 'youri.ui.v1';
@@ -277,13 +277,14 @@ function loadUiConfig() {
     if (saved) {
       return {
         theme: THEME_MODES.includes(saved.theme) ? saved.theme : 'auto',
-        font: FONT_SIZES.includes(saved.font) ? saved.font : 'normal'
+        font: FONT_SIZES.includes(saved.font) ? saved.font : 'normal',
+        autoCheckUpdate: saved.autoCheckUpdate !== false
       };
     }
   } catch (err) {
     /* 配置损坏时用默认值 */
   }
-  return { theme: 'auto', font: 'normal' };
+  return { theme: 'auto', font: 'normal', autoCheckUpdate: true };
 }
 
 let ui = loadUiConfig();
@@ -363,6 +364,11 @@ function setFontSize(size) {
   ui.font = size;
   saveUiConfig();
   applyUi();
+}
+
+function setAutoCheckUpdate(on) {
+  ui.autoCheckUpdate = !!on;
+  saveUiConfig();
 }
 
 applyUi();

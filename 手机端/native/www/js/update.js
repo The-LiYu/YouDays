@@ -73,6 +73,7 @@ function updateSettingsHint() {
   }
   if (updateCheckState === 'latest') return '已是最新版本';
   if (updateCheckState === 'error') return '检查失败，点此重试';
+  if (ui.autoCheckUpdate === false) return '自动检查已关闭，可手动检查';
   return '自动检测 GitHub 最新版本';
 }
 
@@ -170,7 +171,7 @@ function closeUpdateLayer() {
 }
 
 function onUpdateAutoOpen() {
-  if (!updateNativeSupported() || updateAutoStarted) return;
+  if (!updateNativeSupported() || updateAutoStarted || ui.autoCheckUpdate === false) return;
   updateAutoStarted = true;
   window.setTimeout(() => {
     if (layerStack.length) return;

@@ -51,6 +51,13 @@ function renderSettings() {
     else if (notifPerm === 'granted') notifyHint.textContent = '已获得权限，尚未开启';
     else notifyHint.textContent = '未开启';
   }
+  const autoUpdateRow = $('#autoUpdateRow');
+  if (autoUpdateRow) {
+    const on = ui.autoCheckUpdate !== false;
+    autoUpdateRow.setAttribute('aria-checked', String(on));
+    const sw = autoUpdateRow.querySelector('.switch');
+    if (sw) sw.dataset.on = String(on);
+  }
   const updateHint = $('#settingsUpdateHint');
   if (updateHint && typeof updateSettingsHint === 'function') updateHint.textContent = updateSettingsHint();
   const syncHint = $('#settingsSyncHint');
