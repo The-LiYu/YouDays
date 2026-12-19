@@ -1866,9 +1866,40 @@ body.event-dragging {
   transition: color 0.2s;
 }
 
+.tab-icon {
+  position: relative;
+  display: inline-flex;
+}
+
 .tab svg {
   width: 21px;
   height: 21px;
+}
+
+.tab-badge {
+  position: absolute;
+  top: -4px;
+  right: -25px;
+  min-width: 11px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 999px;
+  border: 2px solid var(--bg-2);
+  background: var(--accent);
+  color: #fff7ee;
+  font-size: 8px;
+  font-weight: 600;
+  font-style: normal;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0;
+  box-sizing: content-box;
+  pointer-events: none;
+}
+
+.tab-badge[hidden] {
+  display: none;
 }
 
 .tab[aria-selected="true"] {

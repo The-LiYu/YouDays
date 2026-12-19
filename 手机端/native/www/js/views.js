@@ -815,6 +815,16 @@ function todoSort(a, b) {
   return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.order - a.order || b.createdAt - a.createdAt;
 }
 
+function updateTodoBadge(openCount) {
+  const badge = $('#todoBadge');
+  if (!badge) return;
+  const count = typeof openCount === 'number' ? openCount : todoStats().open;
+  badge.hidden = !count;
+  badge.textContent = count > 99 ? '99+' : String(count);
+  const tab = badge.closest('.tab');
+  if (tab) tab.setAttribute('aria-label', count ? `待办，${count} 件未完成` : '待办');
+}
+
 function renderTodo() {
   const host = $('#todoBody');
   const open = state.todos.filter((t) => !t.done).sort(todoSort);
@@ -847,6 +857,7 @@ function renderTodo() {
     }
   }
   host.innerHTML = html;
+  updateTodoBadge(open.length);
 }
 
 function toggleTodoArchive() {
