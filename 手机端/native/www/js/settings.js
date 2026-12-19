@@ -51,6 +51,8 @@ function renderSettings() {
     else if (notifPerm === 'granted') notifyHint.textContent = '已获得权限，尚未开启';
     else notifyHint.textContent = '未开启';
   }
+  const updateHint = $('#settingsUpdateHint');
+  if (updateHint && typeof updateSettingsHint === 'function') updateHint.textContent = updateSettingsHint();
   const syncHint = $('#settingsSyncHint');
   if (syncHint) {
     if (isConnected()) {

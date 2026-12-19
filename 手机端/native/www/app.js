@@ -384,6 +384,18 @@ document.addEventListener('click', (event) => {
       closeSettingsSheet();
       openSyncSheet();
       break;
+    case 'check-update':
+      checkForUpdate({ manual: true });
+      break;
+    case 'update-close':
+      closeUpdateLayer();
+      break;
+    case 'update-install':
+      installUpdate();
+      break;
+    case 'update-download':
+      startUpdateDownload();
+      break;
     case 'export-json':
       exportBackupJson();
       break;
@@ -746,6 +758,7 @@ $$('.layer').forEach((layer) => {
     else if (layer.id === 'rowMenuLayer') closeCatMenu();
     else if (layer.id === 'syncLayer') closeSyncSheet();
     else if (layer.id === 'settingsLayer') closeSettingsSheet();
+    else if (layer.id === 'updateLayer') closeUpdateLayer();
     else if (layer.id === 'exportLayer') closeExportLayer();
     else if (layer.id === 'shareLayer') closeShareLayer();
     else if (layer.id === 'todoSheetLayer') closeTodoSheet();
@@ -951,6 +964,7 @@ function closeTopLayer() {
   else if (el.id === 'syncLayer') closeSyncSheet();
   else if (el.id === 'remindLayer') closeRemindSheet();
   else if (el.id === 'settingsLayer') closeSettingsSheet();
+  else if (el.id === 'updateLayer') closeUpdateLayer();
   else if (el.id === 'exportLayer') closeExportLayer();
   else if (el.id === 'shareLayer') closeShareLayer();
   else if (el.id === 'todoSheetLayer') closeTodoSheet();
@@ -973,6 +987,7 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
     await checkNotificationPermission();
     if (notify.enabled && notifPerm === 'granted') refreshReminders();
     if (isRemindOpen()) renderRemindSheet(false);
+    onUpdateResume();
     renderTopbar();
   });
 }
@@ -1117,3 +1132,4 @@ initNotify();
 /* 原生接口是在 WebView 加载过程中注入的，启动末尾再同步一次主题，
    避免首次 applyUi 时还读不到系统深浅色 */
 applyUi();
+onUpdateAutoOpen();

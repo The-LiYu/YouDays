@@ -9,7 +9,7 @@ const STORAGE_KEY = 'youri.state.v1';
 const NOTIFY_KEY = 'youri.notify.v1';
 const REMIND_CHANNEL = 'youri-reminders';
 /* 版本号只写在 index.html 的 meta 里，设置页优先读原生 App.getInfo()，拿不到时用它 */
-const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '1.6.7';
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '1.6.8';
 const REMIND_LEADS = [0, 1, 3, 7];
 const DAY = 86400000;
 const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
