@@ -41,16 +41,19 @@ jobs:
         env:
           GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           if [ -z "$GITEE_TOKEN" ]; then
             echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像同步"
             exit 0
           fi
           USER_NAME="${GITEE_USERNAME:-The_Liyu}"
+          echo "Gitee API: $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: token ${GITEE_TOKEN}" https://gitee.com/api/v5/user)"
           git remote add gitee "https://${USER_NAME}:${GITEE_TOKEN}@gitee.com/The_Liyu/you-days.git"
-          git push gitee HEAD:refs/heads/main --force
-          git push gitee HEAD:refs/heads/master --force
-          git push gitee --tags --force
+          timeout 60 git push --dry-run gitee HEAD:refs/heads/main --force || { echo "dry-run 失败"; exit 1; }
+          git push --progress gitee HEAD:refs/heads/main --force
+          git push --progress gitee HEAD:refs/heads/master --force
+          git push --progress gitee --tags --force
 
       - name: Sync Releases to Gitee
         env:
