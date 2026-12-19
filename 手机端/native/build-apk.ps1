@@ -3,11 +3,12 @@
 # 优日 APK 构建脚本：自动寻找可用的 JDK / Android SDK / Gradle 缓存。
 # 支持两种目录布局：
 #   <root>\jdk-21 + <root>\android-sdk      （项目内 Env，或同级「同学录/Env」）
-#   <root>\java\jdk21 + <root>\android\sdk  （本机 E:\Env）
+#   <root>\java\jdk21 + <root>\android\sdk  （旧 E:\Env 布局）
+#   <root>\Languages\Java\jdk-21 + <root>\SDKs\Android + <root>\Data\Gradle（本机 E:\Env 新布局）
 $projectRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
 function Find-Jdk($root) {
-  foreach ($rel in @("jdk-21", "java\jdk21", "java\jdk-21", "jdk")) {
+  foreach ($rel in @("jdk-21", "java\jdk21", "java\jdk-21", "Languages\Java\jdk-21", "jdk")) {
     $path = Join-Path $root $rel
     if (Test-Path (Join-Path $path "bin\java.exe")) { return $path }
   }
@@ -15,7 +16,7 @@ function Find-Jdk($root) {
 }
 
 function Find-Sdk($root) {
-  foreach ($rel in @("android-sdk", "android\sdk", "sdk")) {
+  foreach ($rel in @("android-sdk", "android\sdk", "SDKs\Android", "sdk")) {
     $path = Join-Path $root $rel
     if (Test-Path (Join-Path $path "platform-tools")) { return $path }
   }
@@ -24,10 +25,13 @@ function Find-Sdk($root) {
 
 # Gradle 用户目录必须已经缓存过 wrapper 发行包（有 .ok 标记），否则 gradlew 会去
 # 现网下载 gradle-*-all.zip，网络稍差就超时失败。
-function Test-GradleCache($root) {
-  $dist = Join-Path $root "gradle\wrapper\dists"
-  if (-not (Test-Path $dist)) { return $false }
-  return [bool](Get-ChildItem $dist -Recurse -Filter *.ok -ErrorAction SilentlyContinue | Select-Object -First 1)
+function Get-GradleHome($root) {
+  foreach ($rel in @("gradle", "Data\Gradle")) {
+    $homePath = Join-Path $root $rel
+    $dist = Join-Path $homePath "wrapper\dists"
+    if ((Test-Path $dist) -and (Get-ChildItem $dist -Recurse -Filter *.ok -ErrorAction SilentlyContinue | Select-Object -First 1)) { return $homePath }
+  }
+  return $null
 }
 
 # 候选目录按优先级排：项目内 Env → 同级「同学录/Env」→ 本机 E:\Env。
@@ -63,17 +67,19 @@ $env:ANDROID_SDK_ROOT = $androidHome
 # JDK / SDK 和 Gradle 缓存可以来自不同的 Env 目录，各挑各的。
 foreach ($candidate in $envCandidates) {
   $root = (Resolve-Path $candidate).Path
-  if (Test-GradleCache $root) {
-    $env:GRADLE_USER_HOME = Join-Path $root "gradle"
+  $gradleHome = Get-GradleHome $root
+  if ($gradleHome) {
+    $env:GRADLE_USER_HOME = $gradleHome
     break
   }
 }
 foreach ($candidate in $envCandidates) {
-  $npmCache = Join-Path (Resolve-Path $candidate).Path "npm-cache"
-  if (Test-Path $npmCache) {
-    $env:npm_config_cache = $npmCache
-    break
+  $root = (Resolve-Path $candidate).Path
+  foreach ($rel in @("npm-cache", "Caches\npm")) {
+    $npmCache = Join-Path $root $rel
+    if (Test-Path $npmCache) { $env:npm_config_cache = $npmCache; break }
   }
+  if ($env:npm_config_cache) { break }
 }
 $env:PATH = "$(Join-Path $jdkHome 'bin');$(Join-Path $androidHome 'platform-tools');$env:PATH"
 

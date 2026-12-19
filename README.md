@@ -9,7 +9,7 @@
 另有两个轻量页面：记生日的「生日」，和随手记小事的「待办」。
 到日子时还能用系统通知提醒你。
 
-当前版本：**1.6.6**
+当前版本：**1.6.7**
 
 ## 功能
 
@@ -45,6 +45,12 @@
 - **安静的列表**：分类页每行只留「+」和「⋯」，编辑与删除在行菜单里；详情页的文字可以长按选中复制。
 
 ## 更新日志
+
+### 1.6.7
+
+- 首页日子左滑改为固定左边界、压缩右边界：事件名称不再被裁掉，倒数与「编辑 / 删除」卡片之间拉开间距。
+- 待办的截止日期改为卡片式月历，支持左右滑动切换月份，并提供快捷日期。
+- 底部「待办」标签在图标右上角显示未完成数量角标。
 
 ### 1.6.6
 
@@ -317,7 +323,7 @@
 ```
 优日/
 ├─ 手机端/
-│  ├─ 优日-1.6.6.apk      # 可直接安装
+│  ├─ 优日-1.6.7.apk      # 可直接安装
 │  ├─ 使用说明.txt
 │  └─ native/             # Capacitor + 原生 Android 工程
 │     ├─ www/             # 应用本体（HTML / CSS / JS）
@@ -332,7 +338,7 @@
 
 ## 构建 APK
 
-需要 JDK 21 与 Android SDK（Capacitor 8，compileSdk 36）。项目会优先使用 `优日/Env`，找不到时复用同级 `同学录/Env` 的工具链。
+需要 JDK 21 与 Android SDK（Capacitor 8，compileSdk 36）。项目会优先使用 `优日/Env`，找不到时复用同级 `同学录/Env`（已通过 junction 指向 `E:\Env` 新布局），或直接使用 `E:\Env`（`Languages\Java\jdk-21`、`SDKs\Android`、`Data\Gradle`）。
 
 ```powershell
 cd 手机端/native
@@ -343,7 +349,7 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 ## 说明
 
-- 应用 ID：`com.youri.anniversary`，版本 1.6.6，最低支持 Android 7.0（API 24）。
+- 应用 ID：`com.youri.anniversary`，版本 1.6.7，最低支持 Android 7.0（API 24）。
 - 提醒使用 Android 本地通知（通知权限、精确闹钟、开机恢复），全部在本机触发，不联网、不上传提醒内容；可以随时在系统设置里关闭。
 - 数据只在本机 WebView 的 localStorage 中；卸载应用会一并清除。
 - 网页部分可直接在浏览器打开 `手机端/native/www/index.html` 预览；加 `?demo=1` 可载入演示数据（不写入本地）。
