@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 - 提交信息遵循 Conventional Commits：`<type>(<scope>): <subject>`。
 - 发版前同步更新版本号、README、使用说明与 APK 文件名。
 - 版本通过 git tag 标识（`v<version>`）；代码推 `main` 到 GitHub 后由 Gitee 自动镜像，tag 需单独推送：`git push github vX.Y.Z` 触发 GitHub Actions 发布 GitHub Release，`git push gitee vX.Y.Z` 触发 Gitee Go 发布 Gitee Release。
-- 发布签名使用 GitHub 仓库 Secrets 和 Gitee Go 通用变量：`YOUDI_KEYSTORE_BASE64`、`YOUDI_KEYSTORE_PASSWORD`、`YOUDI_KEY_ALIAS`、`YOUDI_KEY_PASSWORD`；Gitee Go 另需 `GITEE_TOKEN`。keystore 文件不要提交到仓库。
+- 发布签名使用 GitHub 仓库 Secrets 和 Gitee Go 通用变量：`YOUDI_KEYSTORE_BASE64`、`YOUDI_KEYSTORE_PASSWORD`、`YOUDI_KEY_ALIAS`、`YOUDI_KEY_PASSWORD`；Gitee Go 另需 `YOUDI_GITEE_TOKEN`。keystore 文件不要提交到仓库。
 
 ## 持续集成
 

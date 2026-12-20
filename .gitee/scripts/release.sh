@@ -6,7 +6,7 @@ cd "$ROOT"
 
 log() { printf '\n==> %s\n' "$*"; }
 
-: "${GITEE_TOKEN:?缺少密文通用变量 GITEE_TOKEN}"
+: "${YOUDI_GITEE_TOKEN:?缺少密文通用变量 YOUDI_GITEE_TOKEN}"
 : "${YOUDI_KEYSTORE_BASE64:?缺少密文通用变量 YOUDI_KEYSTORE_BASE64}"
 : "${YOUDI_KEYSTORE_PASSWORD:?缺少密文通用变量 YOUDI_KEYSTORE_PASSWORD}"
 : "${YOUDI_KEY_ALIAS:?缺少密文通用变量 YOUDI_KEY_ALIAS}"
@@ -27,6 +27,15 @@ download() {
     wget -q -O "$out" "$url"
   fi
 }
+
+log "安装 Node.js 22"
+NODE_VERSION="22.12.0"
+download "https://cdn.npmmirror.com/binaries/node/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" "$WORK/node22.tar.gz"
+mkdir -p "$WORK/node22"
+tar -xzf "$WORK/node22.tar.gz" -C "$WORK/node22" --strip-components=1
+export PATH="$WORK/node22/bin:$PATH"
+node -v
+npm -v
 
 log "版本校验"
 VERSION="$(node -p "require('./手机端/native/package.json').version")"
@@ -116,7 +125,7 @@ fi
 SHA="$(git rev-parse HEAD 2>/dev/null || echo HEAD)"
 
 CODE="$(curl -sS -o "$WORK/rel.json" -w '%{http_code}' -G \
-  --data-urlencode "access_token=${GITEE_TOKEN}" \
+  --data-urlencode "access_token=${YOUDI_GITEE_TOKEN}" \
   "${API}/releases/tags/${TAG}" || true)"
 REL_ID=""
 if [ "$CODE" = "200" ]; then
@@ -126,7 +135,7 @@ fi
 if [ -n "$REL_ID" ]; then
   echo "更新已有 Release: ${TAG}"
   CODE="$(curl -sS -o "$WORK/resp.json" -w '%{http_code}' -X PATCH "${API}/releases/${REL_ID}" \
-    --form-string "access_token=${GITEE_TOKEN}" \
+    --form-string "access_token=${YOUDI_GITEE_TOKEN}" \
     --form-string "tag_name=${TAG}" \
     --form-string "name=${NAME}" \
     --form-string "body=${BODY}" \
@@ -138,7 +147,7 @@ if [ -n "$REL_ID" ]; then
 else
   echo "创建 Release: ${TAG}"
   CODE="$(curl -sS -o "$WORK/rel.json" -w '%{http_code}' -X POST "${API}/releases" \
-    --form-string "access_token=${GITEE_TOKEN}" \
+    --form-string "access_token=${YOUDI_GITEE_TOKEN}" \
     --form-string "tag_name=${TAG}" \
     --form-string "name=${NAME}" \
     --form-string "body=${BODY}" \
@@ -153,7 +162,7 @@ fi
 [ -n "$REL_ID" ] || { echo "Gitee Release 没有返回 id" >&2; exit 1; }
 
 CODE="$(curl -sS -o "$WORK/files.json" -w '%{http_code}' -G \
-  --data-urlencode "access_token=${GITEE_TOKEN}" \
+  --data-urlencode "access_token=${YOUDI_GITEE_TOKEN}" \
   "${API}/releases/${REL_ID}/attach_files?per_page=100" || true)"
 if [ "$CODE" != "200" ]; then
   echo "[]" > "$WORK/files.json"
@@ -172,7 +181,7 @@ if [ -n "$ATTACH_ID" ]; then
   echo "删除已有附件: ${ASSET}"
   CODE="$(curl -sS -o "$WORK/del.json" -w '%{http_code}' -X DELETE \
     "${API}/releases/${REL_ID}/attach_files/${ATTACH_ID}" \
-    --data-urlencode "access_token=${GITEE_TOKEN}" || true)"
+    --data-urlencode "access_token=${YOUDI_GITEE_TOKEN}" || true)"
   if [ "$CODE" != "200" ] && [ "$CODE" != "204" ] && [ "$CODE" != "404" ]; then
     echo "删除 Gitee 附件失败（HTTP ${CODE}）：$(cat "$WORK/del.json")" >&2
     exit 1
@@ -183,7 +192,7 @@ fi
 echo "上传附件: ${ASSET}"
 CODE="$(curl -sS -o "$WORK/upload.json" -w '%{http_code}' -X POST \
   "${API}/releases/${REL_ID}/attach_files" \
-  --form-string "access_token=${GITEE_TOKEN}" \
+  --form-string "access_token=${YOUDI_GITEE_TOKEN}" \
   -F "file=@${APK}" || true)"
 if [ "$CODE" != "201" ] && [ "$CODE" != "200" ]; then
   echo "上传 Gitee 附件失败（HTTP ${CODE}）：$(cat "$WORK/upload.json")" >&2
