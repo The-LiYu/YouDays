@@ -367,15 +367,7 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 脚本会执行 `cap sync`、`gradlew assembleDebug`，并把生成的 APK 复制为 `手机端/优日-<版本>.apk`。
 
-本地脚本生成的是 debug APK。代码只需推 `main` 到 GitHub，Gitee 会自动镜像；发版 tag 需要单独推送到 Gitee 才会触发 Gitee Go：
-
-```powershell
-git tag v1.6.7
-git push github v1.6.7
-git push gitee v1.6.7
-```
-
-`git push github v1.6.7` 会触发 GitHub Actions，用仓库 Secrets 里的固定 release keystore 构建签名版 APK 并发布到 GitHub Releases；`git push gitee v1.6.7` 会触发 Gitee Go（`.workflow/release.yml`）构建并发布到 Gitee Releases。产物名为 `YouDays-<版本>.apk`。也可以在 Actions 页面手动触发 `Build APK on tag`。同一 release keystore 的后续版本可以直接覆盖安装。
+本地脚本生成的是 debug APK。推送 `v*` tag（例如 `git tag v1.6.7 && git push github v1.6.7`）后，GitHub Actions 会用仓库 Secrets 里的固定 release keystore 构建签名版 APK 并发布到 Releases，产物名为 `YouDays-<版本>.apk`。也可以在 Actions 页面手动触发 `Build APK on tag`。同一 release keystore 的后续版本可以直接覆盖安装。
 
 ## 说明
 

@@ -1,0 +1,71 @@
+name: Mirror to Gitee
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  release:
+    types:
+      - published
+      - edited
+  workflow_run:
+    workflows:
+      - "Build APK on tag"
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitee
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Push code and tags to Gitee
+        env:
+          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像同步"
+            exit 0
+          fi
+          USER_NAME="${GITEE_USERNAME:-The_Liyu}"
+          echo "Gitee API: $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: token ${GITEE_TOKEN}" https://gitee.com/api/v5/user)"
+          git remote add gitee "https://${USER_NAME}:${GITEE_TOKEN}@gitee.com/The_Liyu/you-days.git"
+          push_with_retry() {
+            for attempt in 1 2 3; do
+              if git push --progress gitee "$@"; then
+                return 0
+              fi
+              echo "第 ${attempt} 次推送失败"
+              if [ "$attempt" -lt 3 ]; then sleep 15; fi
+            done
+            return 1
+          }
+          push_with_retry HEAD:refs/heads/main --force
+          push_with_retry HEAD:refs/heads/master --force
+          push_with_retry --tags --force
+
+      - name: Sync Releases to Gitee
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: bash .github/scripts/sync-gitee-releases.sh
