@@ -13,11 +13,11 @@
 另有两个轻量页面：记生日的「生日」，和随手记小事的「待办」。
 到日子时还能用系统通知提醒你。
 
-当前版本：**1.6.9**
+当前版本：**1.6.10**
 
 ## 下载安装
 
-从以下任一加速站下载最新 APK： [gh-proxy.com](https://gh-proxy.com/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)、[gh-proxy.org](https://gh-proxy.org/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)、[ghproxy.icu](https://ghproxy.icu/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)、[xsadwsd.kdns.fr](https://xsadwsd.kdns.fr/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)。也可前往 [加速站 Releases](https://gh-proxy.com/https://github.com/The-LiYu/YouDays/releases/latest) 选择版本。Android 7.0 及以上可安装。
+从以下任一加速站下载最新 APK： [gh-proxy.com](https://gh-proxy.com/https://github.com/The-LiYu/YouDays/releases/download/v1.6.10/YouDays-1.6.10.apk)、[gh-proxy.org](https://gh-proxy.org/https://github.com/The-LiYu/YouDays/releases/download/v1.6.10/YouDays-1.6.10.apk)、[ghproxy.icu](https://ghproxy.icu/https://github.com/The-LiYu/YouDays/releases/download/v1.6.10/YouDays-1.6.10.apk)、[xsadwsd.kdns.fr](https://xsadwsd.kdns.fr/https://github.com/The-LiYu/YouDays/releases/download/v1.6.10/YouDays-1.6.10.apk)。也可前往 [加速站 Releases](https://gh-proxy.com/https://github.com/The-LiYu/YouDays/releases/latest) 选择版本。Android 7.0 及以上可安装。
 
 ## 功能
 
@@ -54,6 +54,10 @@
 - **安静的列表**：分类页每行只留「+」和「⋯」，编辑与删除在行菜单里；详情页的文字可以长按选中复制。
 
 ## 更新日志
+
+### 1.6.10
+
+- 修正设置页「导出 JSON 备份」与「导入 JSON 备份」的箭头方向。
 
 ### 1.6.9
 
@@ -342,7 +346,7 @@
 ```
 优日/
 ├─ 手机端/
-│  ├─ 优日-1.6.9.apk      # 可直接安装
+│  ├─ 优日-1.6.10.apk    # 可直接安装
 │  ├─ 使用说明.txt
 │  └─ native/             # Capacitor + 原生 Android 工程
 │     ├─ www/             # 应用本体（HTML / CSS / JS）
@@ -370,7 +374,7 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 ## 说明
 
-- 应用 ID：`com.youri.anniversary`，版本 1.6.9，最低支持 Android 7.0（API 24）。
+- 应用 ID：`com.youri.anniversary`，版本 1.6.10，最低支持 Android 7.0（API 24）。
 - 提醒使用 Android 本地通知（通知权限、精确闹钟、开机恢复），全部在本机触发，不联网、不上传提醒内容；可以随时在系统设置里关闭。
 - 数据只在本机 WebView 的 localStorage 中；卸载应用会一并清除。
 - 网页部分可直接在浏览器打开 `手机端/native/www/index.html` 预览；加 `?demo=1` 可载入演示数据（不写入本地）。
