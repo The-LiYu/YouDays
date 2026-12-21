@@ -1,6 +1,6 @@
 # 优日
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-yellow.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/The-LiYu/YouDays)](https://github.com/The-LiYu/YouDays/releases/latest)
 [![Build APK](https://github.com/The-LiYu/YouDays/actions/workflows/release-apk.yml/badge.svg)](https://github.com/The-LiYu/YouDays/actions/workflows/release-apk.yml)
 
@@ -383,4 +383,4 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 ## 开源许可
 
-本项目基于 [MIT License](LICENSE) 开源，版权所有 (c) 2026 The-LiYu。
+本项目基于 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 开源，版权所有 (c) 2026 The-LiYu。
