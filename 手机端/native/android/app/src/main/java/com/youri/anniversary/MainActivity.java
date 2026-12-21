@@ -146,6 +146,11 @@ public class MainActivity extends BridgeActivity {
                 String path = u.getPath() == null ? "" : u.getPath();
                 return path.startsWith("/The-LiYu/YouDays/releases/download/");
             }
+            if ("gh-proxy.com".equals(host) || "gh-proxy.org".equals(host)
+                || "ghproxy.icu".equals(host) || "xsadwsd.kdns.fr".equals(host)) {
+                String path = u.getPath() == null ? "" : u.getPath();
+                return path.startsWith("/https://github.com/The-LiYu/YouDays/releases/download/");
+            }
             return host.endsWith(".githubusercontent.com");
         } catch (Exception e) {
             return false;

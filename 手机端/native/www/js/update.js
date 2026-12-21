@@ -1,6 +1,52 @@
 /* 优日 · 应用更新：检测 GitHub Release、自动下载 APK 并交给原生安装 */
 
-const UPDATE_API_URL = 'https://api.github.com/repos/The-LiYu/YouDays/releases/latest';
+const GITHUB_ACCELERATOR_PREFIXES = [
+  'https://gh-proxy.com/',
+  'https://gh-proxy.org/',
+  'https://ghproxy.icu/',
+  'https://xsadwsd.kdns.fr/'
+];
+const UPDATE_API_PATH = 'https://api.github.com/repos/The-LiYu/YouDays/releases/latest';
+
+function acceleratedGitHubUrl(value, prefix = GITHUB_ACCELERATOR_PREFIXES[0]) {
+  const url = new URL(String(value || ''));
+  if (url.origin !== 'https://github.com') throw new Error('GitHub 下载地址无效');
+  return `${prefix}${url.href}`;
+}
+
+async function fetchLatestRelease() {
+  let lastError = null;
+  for (const prefix of GITHUB_ACCELERATOR_PREFIXES) {
+    try {
+      const res = await httpRequest(`${prefix}${UPDATE_API_PATH}`, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'YouDays-Android'
+        }
+      });
+      if (res.status !== 200) {
+        lastError = new Error(res.status === 403 || res.status === 429 ? '检查太频繁，请稍后再试' : `检查失败（HTTP ${res.status}）`);
+        continue;
+      }
+      let data = null;
+      try {
+        data = JSON.parse(res.text);
+      } catch (err) {
+        lastError = new Error('更新信息格式不正确');
+        continue;
+      }
+      if (!parseUpdateVersion(data && data.tag_name)) {
+        lastError = new Error('更新信息格式不正确');
+        continue;
+      }
+      return { data, prefix };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('所有加速站都无法访问');
+}
 
 let updateInfo = null;
 let updateCurrentVersion = '';
@@ -13,6 +59,7 @@ let updateInstallMsg = '';
 let updateInstallTone = '';
 let updatePendingInstall = '';
 let updateAutoStarted = false;
+let updateDownloadIndex = 0;
 
 function updateBridge() {
   return window.YouriUpdate || null;
@@ -74,7 +121,7 @@ function updateSettingsHint() {
   if (updateCheckState === 'latest') return '已是最新版本';
   if (updateCheckState === 'error') return '检查失败，点此重试';
   if (ui.autoCheckUpdate === false) return '自动检查已关闭，可手动检查';
-  return '自动检测 GitHub 最新版本';
+  return '自动通过加速站检查更新';
 }
 
 function isUpdateLayerOpen() {
@@ -147,7 +194,7 @@ function paintUpdateLayer() {
     if (!native) {
       installBtn.hidden = true;
       downloadBtn.hidden = false;
-      downloadBtn.textContent = '前往 GitHub 下载';
+      downloadBtn.textContent = '前往加速站下载';
     } else {
       installBtn.hidden = updateDownloadState !== 'done';
       installBtn.disabled = false;
@@ -188,22 +235,8 @@ async function checkForUpdate(options = {}) {
   updateCheckState = 'checking';
   if (manual) renderSettings();
   try {
-    const res = await httpRequest(UPDATE_API_URL, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'YouDays-Android'
-      }
-    });
-    if (res.status !== 200) {
-      throw new Error(res.status === 403 || res.status === 429 ? '检查太频繁，请稍后再试' : `检查失败（HTTP ${res.status}）`);
-    }
-    let data = null;
-    try {
-      data = JSON.parse(res.text);
-    } catch (err) {
-      throw new Error('更新信息格式不正确');
-    }
+    const release = await fetchLatestRelease();
+    const data = release.data;
     const latest = parseUpdateVersion(data && data.tag_name);
     if (!latest) throw new Error('更新信息格式不正确');
     const currentRaw = await currentUpdateVersion();
@@ -231,8 +264,9 @@ async function checkForUpdate(options = {}) {
       version: latestVersion,
       tag: String(data.tag_name || ''),
       body: String(data.body || ''),
-      htmlUrl: String(data.html_url || 'https://github.com/The-LiYu/YouDays/releases/latest'),
-      apkUrl: String(asset.browser_download_url),
+      htmlUrl: acceleratedGitHubUrl(data.html_url || 'https://github.com/The-LiYu/YouDays/releases/latest', release.prefix),
+      apkUrls: [release.prefix, ...GITHUB_ACCELERATOR_PREFIXES.filter((prefix) => prefix !== release.prefix)]
+        .map((prefix) => acceleratedGitHubUrl(asset.browser_download_url, prefix)),
       size: Number(asset.size) || 0,
       fileName
     };
@@ -241,6 +275,7 @@ async function checkForUpdate(options = {}) {
     updateDownloadPercent = 0;
     updateDownloadDone = 0;
     updateDownloadTotal = updateInfo.size;
+    updateDownloadIndex = 0;
     updateInstallMsg = '';
     updateInstallTone = '';
     const native = updateBridge();
@@ -272,11 +307,19 @@ function startUpdateDownload() {
     window.open(updateInfo.htmlUrl, '_blank', 'noopener');
     return;
   }
+  startUpdateDownloadFrom(0);
+}
+
+function startUpdateDownloadFrom(index) {
+  const native = updateBridge();
+  if (!native || !updateInfo) return;
+  updateDownloadIndex = index;
   updateDownloadState = 'downloading';
   updateDownloadPercent = 0;
   updateDownloadDone = 0;
   updateDownloadTotal = updateInfo.size || 0;
   updateInstallMsg = '';
+  if (index > 0) updateInstallMsg = `正在切换备用加速站（${index + 1}/${updateInfo.apkUrls.length}）`;
   updateInstallTone = '';
   updatePendingInstall = '';
   paintUpdateLayer();
@@ -285,12 +328,25 @@ function startUpdateDownload() {
     if (hint && typeof updateSettingsHint === 'function') hint.textContent = updateSettingsHint();
   }
   try {
-    native.download(updateInfo.apkUrl, updateInfo.fileName);
+    native.download(updateInfo.apkUrls[index], updateInfo.fileName);
   } catch (err) {
-    updateDownloadState = 'error';
-    updateInstallMsg = `下载失败：${err && err.message ? err.message : '无法开始下载'}`;
-    updateInstallTone = 'error';
-    paintUpdateLayer();
+    retryUpdateDownload(err && err.message ? err.message : '无法开始下载');
+  }
+}
+
+function retryUpdateDownload(message) {
+  const nextIndex = updateDownloadIndex + 1;
+  if (updateInfo && nextIndex < updateInfo.apkUrls.length) {
+    startUpdateDownloadFrom(nextIndex);
+    return;
+  }
+  updateDownloadState = 'error';
+  updateInstallMsg = `下载失败：${message || '无法开始下载'}`;
+  updateInstallTone = 'error';
+  paintUpdateLayer();
+  if ($('#settingsLayer') && !$('#settingsLayer').hidden) {
+    const hint = $('#settingsUpdateHint');
+    if (hint && typeof updateSettingsHint === 'function') hint.textContent = updateSettingsHint();
   }
 }
 
@@ -394,14 +450,7 @@ window.YouriUpdateEvent = function YouriUpdateEvent(type, payload) {
     return;
   }
   if (type === 'error') {
-    updateDownloadState = 'error';
-    updateInstallMsg = String(payload.message || '下载更新失败');
-    updateInstallTone = 'error';
-    paintUpdateLayer();
-    if ($('#settingsLayer') && !$('#settingsLayer').hidden) {
-      const hint = $('#settingsUpdateHint');
-      if (hint) hint.textContent = updateSettingsHint();
-    }
+    retryUpdateDownload(String(payload.message || '下载更新失败'));
     return;
   }
   if (type === 'install_error') {

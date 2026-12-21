@@ -17,7 +17,7 @@
 
 ## 下载安装
 
-到 [Releases](https://github.com/The-LiYu/YouDays/releases/latest) 下载最新版本的 `YouDays-<版本>.apk`，传到 Android 手机（Android 7.0 及以上）安装即可。
+从以下任一加速站下载最新 APK： [gh-proxy.com](https://gh-proxy.com/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)、[gh-proxy.org](https://gh-proxy.org/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)、[ghproxy.icu](https://ghproxy.icu/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)、[xsadwsd.kdns.fr](https://xsadwsd.kdns.fr/https://github.com/The-LiYu/YouDays/releases/download/v1.6.9/YouDays-1.6.9.apk)。也可前往 [加速站 Releases](https://gh-proxy.com/https://github.com/The-LiYu/YouDays/releases/latest) 选择版本。Android 7.0 及以上可安装。
 
 ## 功能
 
@@ -37,7 +37,7 @@
 - **两种同步通道**：默认连自己的云服务器（`服务端/` 里的同步服务），也可以切到任意 WebDAV；上传 / 恢复 / 自动备份、冲突提示和历史版本的体验完全一致，日子、生日、待办、提醒和排序会一起备份，换手机后连同一个账号恢复即可。
 - **浏览器后台**：打开 `https://mem.glazerain.icu/youri/` 用同一个账号登录，就能看云端快照的版本与条数、下载当前备份或任意历史版本；管理员还能在网页里建账号、改密码、设管理员、删账号，不用登服务器敲命令。
 - **设置页**：首页右上角的滑杆图标集中了版本号、隐私说明、提醒与同步入口；备份和恢复不再需要翻设置。
-- **应用更新**：启动时自动检测 GitHub Releases 最新版本，也可以在设置页手动「检查更新」；发现新版本后自动下载 APK 并显示进度，下载完成即可打开系统安装界面，后续版本沿用同一 release 签名，可直接覆盖升级。
+- **应用更新**：启动时依次通过多个 GitHub 加速站自动检测 Releases 最新版本，也可以在设置页手动「检查更新」；发现新版本后从首个可用站点下载 APK，失败时自动切换备用站并显示进度，下载完成即可打开系统安装界面，后续版本沿用同一 release 签名，可直接覆盖升级。
 - **本机备份**：导出全量 JSON（`youri-backup-YYYYMMDD.json`），手机上交给系统分享 / 保存；导入时先校验文件来源与版本，再比较两边的日子、生日、待办数量，确认后才覆盖。
 - **日历导出**：把日子和生日导出为 `.ics`，一次性事件用单日事件，每年 / 每月 / 每周 / 每 N 天各带对应的重复规则；农历日期按换算后的公历导出，全天事件不会跨时区偏移。
 - **误删可撤销**：删除日子、生日、待办或分类后，底部提示保留 5 秒「撤销」，连同分类归属和手动顺序一起恢复。
@@ -64,7 +64,6 @@
 - 新增应用更新检测：启动时自动检查 GitHub 最新 Release，设置页的「检查更新」也可以手动检查并显示结果。
 - 发现新版本后自动下载 APK，页面显示下载进度；下载完成后点击「立即安装」打开系统安装界面。
 - 首次安装更新时需要允许「优日」安装未知来源应用，授权后返回会自动继续安装；安装包沿用固定 release 签名，后续版本可直接覆盖升级。
-- 更新只从本仓库的 GitHub Releases 下载，不经过第三方服务器。
 
 ### 1.6.7
 
